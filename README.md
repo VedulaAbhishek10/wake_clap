@@ -49,7 +49,7 @@ conversation** (`/clear` in the open window, or a new window without
 ## Install
 
 ```bash
-git clone https://github.com/<you>/wake_clap.git
+git clone https://github.com/VedulaAbhishek10/wake_clap.git
 cd wake_clap
 ./install.sh
 ```
