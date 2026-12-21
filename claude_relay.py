@@ -3,24 +3,29 @@
 through untouched, so it looks and behaves exactly as if it ran directly in
 the terminal window.
 
-It also listens on a Unix socket: bytes written there are typed into the
+It also listens for keys to type: bytes sent there are typed into the
 program as if you pressed those keys. That's how the clap listener starts and
 sends voice dictation, whichever window has focus.
+
+    Linux, macOS: a Unix socket at SOCKET_PATH.
+    Windows:      localhost TCP; "port token" is written to SOCKET_PATH, and a
+                  client must send the token and a newline first. Needs pywinpty.
 
 Usage: claude_relay.py SOCKET_PATH PROGRAM [ARGS...]
 """
 
 import errno
-import fcntl
 import os
-import pty
-import select
 import signal
 import socket
-import struct
 import sys
-import termios
-import tty
+
+if sys.platform != "win32":
+    import fcntl
+    import pty
+    import select
+    import termios
+    import tty
 
 
 def copy_winsize(src_fd, dst_fd):
@@ -43,8 +48,13 @@ def write_all(fd, data):
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    sock_path, argv = sys.argv[1], sys.argv[2:]
+    if sys.platform == "win32":
+        main_windows(sys.argv[1], sys.argv[2:])
+    else:
+        main_unix(sys.argv[1], sys.argv[2:])
 
+
+def main_unix(sock_path, argv):
     pid, master = pty.fork()
     if pid == 0:
         try:
@@ -136,7 +146,10 @@ def main():
                     clients.remove(c)
     finally:
         if is_tty:
-            termios.tcsetattr(stdin, termios.TCSAFLUSH, old_attrs)
+            try:
+                termios.tcsetattr(stdin, termios.TCSAFLUSH, old_attrs)
+            except termios.error:
+                pass        # the window is already gone
         server.close()
         try:
             os.unlink(sock_path)
@@ -148,6 +161,112 @@ def main():
         except ChildProcessError:
             pass
     sys.exit(status if status >= 0 else 128 - status)
+
+
+# ─── Windows ─────────────────────────────────────────────────────────────────
+
+def main_windows(port_file, argv):
+    """Same idea with ConPTY (pywinpty). Untested on real Windows so far."""
+    import ctypes
+    import secrets
+    import shutil
+    import threading
+    import time
+    from ctypes import wintypes
+    from winpty import PtyProcess
+
+    k32 = ctypes.windll.kernel32
+    h_in, h_out = k32.GetStdHandle(-10), k32.GetStdHandle(-11)
+    in_mode, out_mode = wintypes.DWORD(), wintypes.DWORD()
+    k32.GetConsoleMode(h_in, ctypes.byref(in_mode))
+    k32.GetConsoleMode(h_out, ctypes.byref(out_mode))
+    # Raw input as VT sequences (no line editing, echo or Ctrl+C handling):
+    # keys go to Claude just as they would in a Unix terminal.
+    k32.SetConsoleMode(h_in, (in_mode.value & ~0x7) | 0x200)
+    # Let the console draw Claude's colours and cursor moves.
+    k32.SetConsoleMode(h_out, out_mode.value | 0x4 | 0x1)
+
+    # .cmd/.bat (npm installs) must run through cmd.
+    if argv[0].lower().endswith((".cmd", ".bat")):
+        argv = ["cmd.exe", "/c"] + argv
+    cols, rows = shutil.get_terminal_size()
+    proc = PtyProcess.spawn(argv, cwd=os.getcwd(), dimensions=(rows, cols))
+
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen(4)
+    token = secrets.token_hex(16)
+    with open(port_file, "w") as f:
+        f.write(f"{server.getsockname()[1]} {token}")
+    done = threading.Event()
+
+    def pump_output():
+        out = sys.stdout
+        while True:
+            try:
+                data = proc.read(65536)
+            except EOFError:
+                break
+            if data:
+                out.write(data)
+                out.flush()
+            elif not proc.isalive():
+                break
+        done.set()
+
+    def pump_input():
+        buf = ctypes.create_unicode_buffer(4096)
+        n = wintypes.DWORD()
+        while not done.is_set():
+            if not k32.ReadConsoleW(h_in, buf, 4096, ctypes.byref(n), None):
+                break
+            if n.value:
+                proc.write(buf[:n.value])
+
+    def serve():
+        while not done.is_set():
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                break
+            with conn:
+                conn.settimeout(2)
+                data = b""
+                try:
+                    while True:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            break
+                        data += chunk
+                except OSError:
+                    pass
+                head, _, keys = data.partition(b"\n")
+                if secrets.compare_digest(head, token.encode()) and keys:
+                    proc.write(keys.decode("utf-8", "replace"))
+
+    def follow_resize():
+        size = (cols, rows)
+        while not done.wait(0.5):
+            now = tuple(shutil.get_terminal_size())
+            if now != size:
+                size = now
+                proc.setwinsize(now[1], now[0])
+
+    for fn in (pump_output, pump_input, serve, follow_resize):
+        threading.Thread(target=fn, daemon=True).start()
+    try:
+        done.wait()
+    finally:
+        server.close()
+        try:
+            os.remove(port_file)
+        except OSError:
+            pass
+        k32.SetConsoleMode(h_in, in_mode.value)
+        k32.SetConsoleMode(h_out, out_mode.value)
+    status = proc.exitstatus or 0
+    time.sleep(0.1)
+    sys.exit(status)
 
 
 if __name__ == "__main__":

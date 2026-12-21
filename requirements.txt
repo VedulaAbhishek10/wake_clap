@@ -1,2 +1,10 @@
-# Text-to-speech, installed into .venv (used by speak.py)
+# Installed into .venv by install.sh / install.ps1
+numpy
+# Back In Black from YouTube (mpv uses it); newer than distro packages
+yt-dlp[default]
+# Text-to-speech (speak.py)
 piper-tts
+# Microphone and speaker on macOS / Windows (Linux uses PipeWire directly)
+sounddevice; sys_platform != "linux"
+# Windows terminal relay (ConPTY)
+pywinpty; sys_platform == "win32"

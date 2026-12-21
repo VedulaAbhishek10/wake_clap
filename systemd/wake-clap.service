@@ -4,7 +4,7 @@ After=pipewire.service pipewire-pulse.service graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
-ExecStart=/usr/bin/python3 -u @WAKE_CLAP_DIR@/clap_detector.py
+ExecStart=@WAKE_CLAP_DIR@/.venv/bin/python -u @WAKE_CLAP_DIR@/clap_detector.py
 Restart=on-failure
 RestartSec=3
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin

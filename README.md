@@ -1,6 +1,10 @@
 # Wake Clap
 
-Clap twice and Claude Code opens and starts listening.
+Clap twice and Claude Code opens to AC/DC's "Back In Black", greets you
+with "Welcome back sir. Initializing all systems.", and starts listening.
+
+Runs on **Linux** (tested), **macOS** and **Windows** (written, not yet tested
+on real machines: please report what breaks).
 
 ## How it works
 
@@ -15,13 +19,17 @@ listening and says goodbye. The next double clap starts a **fresh
 conversation** (`/clear` in the open window, or a new window without
 `--continue`). Any other clap carries on the current conversation.
 
-1. `clap_detector.py` runs in the background from login (systemd user
-   service). It reads your mic through `pw-record` and looks for two sharp,
+1. `clap_detector.py` runs in the background from login (systemd user service
+   on Linux, launchd agent on macOS, Startup folder on Windows). It reads your
+   mic (`pw-record` on Linux, PortAudio elsewhere) and looks for two sharp,
    short sounds 0.12–0.8 s apart. A third clap (applause) cancels it.
-2. On the first double clap, `wake_claude.sh` opens Claude Code in a Ptyxis
-   window, continuing your last conversation (`claude --continue`), with
-   voice in **tap** mode and the hooks below (via `--settings`, so your own
-   settings are untouched).
+2. On the first double clap, `wake_claude.py` opens Claude Code in a terminal
+   window (Ptyxis/GNOME Terminal/Konsole/xterm, Terminal.app, or a console
+   window on Windows), continuing your last conversation (`claude
+   --continue`), with voice in **tap** mode and the hooks below (via
+   `--settings`, so your own settings are untouched).
+   At the same time `entrance.py` plays the music and says the greeting (see
+   [Entrance](#entrance)). The mic starts listening when the music stops.
 3. Claude runs inside `claude_relay.py`, an invisible pass-through terminal
    that lets the listener type keys into Claude, whichever window has focus.
 4. The loop: Claude is ready → Space starts dictation → after 1.5 s of
@@ -46,17 +54,61 @@ conversation** (`/clear` in the open window, or a new window without
 | `PreToolUse` (`AskUserQuestion`) | blocks the menu; Claude lists the options as 1., 2., 3. and you say "option 3" |
 | `PermissionRequest` | blocks the menu; Claude asks yes/no out loud. Say "yes" and that exact same call is allowed once |
 
+## Entrance
+
+Only when a clap **opens** Claude (not when it's already open). The music
+plays for 12 s while Claude starts, with the greeting over it, then stops
+before the mic listens (music would ruin dictation). Claps are ignored while
+it plays: the drums would set it off.
+
+Where the music comes from, the first that works:
+
+| | Source | Needs |
+|---|---|---|
+| 1 | a local file | `music/back-in-black.mp3` (made by `entrance.py --download`, see below), or any file with `--music-file` |
+| 2 | Spotify | the Spotify desktop app installed (logged in). Linux: controlled over MPRIS; macOS: AppleScript; Windows: opens the track and presses the media Play key |
+| 3 | YouTube, hidden | `mpv` (it uses `yt-dlp`), or `yt-dlp` + `ffplay`. Just the audio, no window |
+| 4 | YouTube in the browser | nothing. **Can't be stopped automatically**: pause it yourself before you talk |
+
+**Most reliable: a local copy.** YouTube refuses the stream now and then,
+so save the song once and it starts instantly, offline:
+
+```bash
+.venv/bin/python entrance.py --download     # music/back-in-black.mp3, 1 min from the riff
+```
+
+It's for your own use (downloading is against YouTube's terms), so it isn't
+in the repo (`music/` is ignored) and the installer doesn't fetch it. Any
+`music/back-in-black.mp3` you put there yourself works the same.
+
+The greeting uses the computer's own voice (`spd-say`/`espeak-ng` on Linux,
+`say -v Daniel` on macOS, SAPI on Windows); `--greeting-voice piper` uses the
+voice Claude's answers are read in. Try it without clapping:
+
+```bash
+.venv/bin/python entrance.py                       # the whole thing
+.venv/bin/python entrance.py --music-source spotify
+```
+
 ## Install
 
 ```bash
 git clone https://github.com/VedulaAbhishek10/wake_clap.git
 cd wake_clap
-./install.sh
+./install.sh                                        # Linux, macOS
 ```
 
-`install.sh` creates `.venv` with Piper (`requirements.txt`), downloads the
-voice into `voices/`, and installs and starts the `wake-clap` systemd user
-service pointing at this folder. Run it again after moving the folder.
+```powershell
+git clone https://github.com/VedulaAbhishek10/wake_clap.git
+cd wake_clap
+powershell -ExecutionPolicy Bypass -File install.ps1   # Windows
+```
+
+The installer creates `.venv` with the Python packages (`requirements.txt`),
+downloads the Piper voice into `voices/`, and starts the listener at login
+from this folder. Run it again after moving the folder or changing the code.
+
+**Linux** (systemd user service `wake-clap`):
 
 ```bash
 journalctl --user -u wake-clap -f                   # watch it work
@@ -64,12 +116,22 @@ systemctl --user restart wake-clap.service          # after changing the code
 systemctl --user disable --now wake-clap.service    # stop / disable
 ```
 
+**macOS** (launchd agent `com.wakeclap`): logs in
+`~/Library/Logs/wake-clap.log`; stop with
+`launchctl unload ~/Library/LaunchAgents/com.wakeclap.plist`. Allow
+Microphone access, and Automation access to Terminal, when macOS asks.
+
+**Windows** (shortcut "Wake Clap" in your Startup folder, runs `pythonw`
+with no window): logs in `%TEMP%\wake-clap\wake-clap.log`; stop it in Task
+Manager (pythonw.exe) and delete the shortcut to disable. Claude runs in a
+console window through ConPTY (`pywinpty`).
+
 ## Tuning
 
 Stop the service (`systemctl --user stop wake-clap`), then run:
 
 ```bash
-python3 clap_detector.py --calibrate
+.venv/bin/python clap_detector.py --calibrate
 ```
 
 Clap a few times. It prints levels and `>>> DOUBLE CLAP detected` without
@@ -82,22 +144,31 @@ and restart:
 | `--min-peak` | 0.08 | claps are missed (lower it) / bumps trigger it (raise it) |
 | `--ratio` | 8.0 | noisy room triggers it (raise it) |
 | `--max-gap` | 0.8 | you clap slowly |
-| `--device` | default mic | use another mic (`pw-record --list-targets`) |
+| `--device` | default mic | use another mic (`--list-devices` shows them) |
 | `--silence` | 1.5 | it sends mid-sentence (raise it) / waits too long (lower it); 0 turns auto-send off |
 | `--speech-level` | auto | it never sends (raise it) / sends while you talk (lower it); auto = 3x background noise |
 | `--no-speak` | off | you don't want answers read aloud |
-| `--action` | `wake_claude.sh` | run something else |
+| `--action` | `wake_claude.py` | run something else |
+| `--no-music` / `--no-greeting` | on | you want a quiet start |
+| `--music-source` | auto | force `spotify`, `youtube`, `browser` or `file` |
+| `--music-file` | none | play your own file instead |
+| `--music-seconds` | 12 | longer or shorter intro before it listens |
+| `--greeting-voice` | system | `piper`: the voice answers are read in |
 
-Environment for `wake_claude.sh`: `WAKE_CLAP_DIR` (folder Claude opens in,
-default `$HOME`), `CLAUDE_BIN`. For `speak.py`: `WAKE_CLAP_VOICE` (another
+Environment for `wake_claude.py`: `WAKE_CLAP_DIR` (folder Claude opens in,
+default your home), `CLAUDE_BIN`. For `speak.py`: `WAKE_CLAP_VOICE` (another
 Piper `.onnx` voice), `WAKE_CLAP_SPEAK_MAX` (characters to read, default 1200).
 
 ## Requirements
 
 - Claude Code signed in with a claude.ai account (voice dictation needs it)
-- Linux with PipeWire (`pw-record`, `pw-play`), `notify-send`
-- `python3` + `numpy` (system Python; e.g. `sudo dnf install python3-numpy`)
-- Ptyxis or GNOME Terminal
+- Python 3.9+ (the installer puts the packages in `.venv`)
+- Linux: PipeWire (`pw-record`, `pw-play`), `notify-send`, and a terminal
+  (Ptyxis, GNOME Terminal, Konsole, xfce4-terminal or xterm)
+- macOS: Terminal.app
+- Windows 10 or later
+- For the music: the Spotify app, or `mpv` for YouTube (optional; the browser
+  works without either)
 
 ## License
 

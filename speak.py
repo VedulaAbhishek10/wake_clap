@@ -13,6 +13,7 @@ Runs with the project's .venv python (piper-tts is installed there).
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import warnings
@@ -67,17 +68,28 @@ def speak(text):
         return
     from piper import PiperVoice
     voice = PiperVoice.load(VOICE)
-    player = subprocess.Popen(
-        ["pw-play", "--raw", "--rate", str(voice.config.sample_rate),
-         "--channels", "1", "--format", "s16", "-"],
-        stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    rate = voice.config.sample_rate
+    if shutil.which("pw-play"):
+        player = subprocess.Popen(
+            ["pw-play", "--raw", "--rate", str(rate), "--channels", "1",
+             "--format", "s16", "-"],
+            stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            for chunk in voice.synthesize(text):
+                player.stdin.write(chunk.audio_int16_bytes)
+            player.stdin.close()
+            player.wait()
+        except (BrokenPipeError, KeyboardInterrupt):
+            player.kill()
+        return
+    # macOS / Windows (and Linux without PipeWire): play through PortAudio.
+    import sounddevice as sd
     try:
-        for chunk in voice.synthesize(text):
-            player.stdin.write(chunk.audio_int16_bytes)
-        player.stdin.close()
-        player.wait()
-    except (BrokenPipeError, KeyboardInterrupt):
-        player.kill()
+        with sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16") as out:
+            for chunk in voice.synthesize(text):
+                out.write(chunk.audio_int16_bytes)
+    except KeyboardInterrupt:
+        pass
 
 
 def main():

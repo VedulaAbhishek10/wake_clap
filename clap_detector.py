@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """Double-clap detector.
 
-Reads raw mono 16-bit audio from PipeWire (via `pw-record`), looks for two
-sharp transients ("claps") in quick succession, and runs an action command
-when it hears them.
+Reads mono 16-bit audio from the microphone (PipeWire's `pw-record` on
+Linux, PortAudio via `sounddevice` on macOS and Windows), looks for two sharp
+transients ("claps") in quick succession, and opens Claude when it hears them.
 
 Usage:
-    clap_detector.py                       # run the default action (wake_claude.sh)
+    clap_detector.py                       # open Claude (wake_claude.py)
     clap_detector.py --calibrate           # print levels so you can tune thresholds
     clap_detector.py --action "notify-send clap"
 """
 
 import argparse
 import os
+import queue
 import shlex
-import socket
+import shutil
 import subprocess
 import sys
 import time
@@ -22,17 +23,20 @@ from collections import deque
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+import entrance
+from common import (EVENTS, FRESH_NEXT, HERE, IS_LINUX, IS_WIN, LAST_ANSWER, PYTHON,
+                    chime, kill, log, log_to_file_if_no_console, notify,
+                    session_alive, spawn, type_keys)
 
-RATE = 16000
-FRAME_MS = 10
-FRAME = RATE * FRAME_MS // 1000  # samples per analysis frame
+RATE = 16000     # pw-record; with sounddevice, the device's own rate is used
+FRAME_MS = 10    # analysis frame
 
 
 def parse_args():
     p = argparse.ArgumentParser(description="Run a command on a double clap.")
-    p.add_argument("--action", default=os.path.join(HERE, "wake_claude.sh"),
-                   help="command to run on a double clap")
+    p.add_argument("--action", default=None,
+                   help="command to run on a double clap (default: open Claude "
+                        "with wake_claude.py)")
     p.add_argument("--ratio", type=float, default=8.0,
                    help="clap must be this many times louder than background")
     p.add_argument("--min-peak", type=float, default=0.08,
@@ -44,7 +48,10 @@ def parse_args():
     p.add_argument("--cooldown", type=float, default=3.0,
                    help="seconds to ignore claps after triggering")
     p.add_argument("--device", default=None,
-                   help="PipeWire source (see `pw-record --list-targets`)")
+                   help="microphone: a PipeWire source on Linux (pw-record "
+                        "--list-targets), else a number or name from --list-devices")
+    p.add_argument("--list-devices", action="store_true",
+                   help="list microphones (macOS/Windows: sounddevice) and exit")
     p.add_argument("--calibrate", action="store_true",
                    help="print levels instead of triggering")
     p.add_argument("--silence", type=float, default=1.5,
@@ -54,56 +61,16 @@ def parse_args():
     p.add_argument("--speech-level", type=float, default=0.0,
                    help="RMS level (0..1) that counts as talking; 0 = auto "
                         "(3x the room's background noise)")
+    entrance.add_args(p)
     return p.parse_args()
 
 
-RUN = os.environ.get("WAKE_CLAP_RUN") or os.path.join(
-    os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "wake-clap")
-EVENTS = os.path.join(RUN, "events")
-RELAY_SOCK = os.path.join(RUN, "relay.sock")
-CHIME = "/usr/share/sounds/freedesktop/stereo/message.oga"
-LAST_ANSWER = os.path.join(RUN, "last-answer.txt")
-FRESH_NEXT = os.path.join(RUN, "fresh-next")   # set by voice_hooks.py on goodbye
-VENV_PY = os.path.join(HERE, ".venv", "bin", "python")
 SPEAK = os.path.join(HERE, "speak.py")
-
-
-def log(msg):
-    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
-
-
-def notify(title, body=""):
-    subprocess.Popen(["notify-send", "-a", "Wake Clap", "-i", "audio-input-microphone",
-                      title, body], stderr=subprocess.DEVNULL)
-
-
-def chime():
-    if os.path.exists(CHIME):
-        subprocess.Popen(["pw-play", CHIME], stderr=subprocess.DEVNULL)
 
 
 def start_speaking(*args):
     """Read text aloud (speak.py, Piper). Returns the process, or None."""
-    if not os.path.exists(VENV_PY):
-        return None
-    return subprocess.Popen([VENV_PY, SPEAK, *args], stderr=subprocess.DEVNULL,
-                            start_new_session=True)
-
-
-def type_keys(data):
-    """Type bytes into Claude through claude_relay.py. False if it isn't running."""
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(2)
-            s.connect(RELAY_SOCK)
-            s.sendall(data)
-        return True
-    except OSError:
-        return False
-
-
-def session_alive():
-    return os.path.exists(RELAY_SOCK) and type_keys(b"")
+    return spawn([PYTHON, SPEAK, *args])
 
 
 def take_events():
@@ -158,6 +125,7 @@ class VoiceDriver:
         self.floor = 0.001       # learned background level
         self.voice_proc = None   # text-to-speech process
         self.clear_enter_at = None
+        self.entrance = entrance.from_args(args)
 
     @property
     def recording(self):
@@ -182,15 +150,12 @@ class VoiceDriver:
         self._set("listen")
 
     def _hush(self):
-        if self.voice_proc and self.voice_proc.poll() is None:
-            try:
-                os.killpg(self.voice_proc.pid, 15)
-            except ProcessLookupError:
-                pass
+        kill(self.voice_proc)
         self.voice_proc = None
 
     def _stop_all(self, why):
         self._hush()
+        self.entrance.stop()
         self.clear_enter_at = None
         self._set("off", why)
         notify("Voice off", "Claude was closed. Clap twice to start it again.")
@@ -198,8 +163,8 @@ class VoiceDriver:
     def on_clap(self, now):
         """Double clap: start listening, opening Claude first if needed.
         While Claude is talking, a double clap cuts it short."""
-        if self.recording:
-            return
+        if self.recording or self.state == "starting" or self.entrance.busy(now):
+            return       # dictating, or Claude is opening (the music has drums)
         self._hush()
         if session_alive():
             take_events()
@@ -214,7 +179,12 @@ class VoiceDriver:
             self._listen_soon(now, self.CHIME_GAP)
             return
         take_events()
-        subprocess.Popen([self.a.action], start_new_session=True)
+        if self.a.action:
+            spawn(shlex.split(self.a.action, posix=not IS_WIN))
+        else:
+            spawn([PYTHON, os.path.join(HERE, "wake_claude.py")])
+        if self.a.music or self.a.greeting:
+            self.entrance.start()
         self.deadline = now + self.START_TIMEOUT
         self._set("starting", "opening Claude")
 
@@ -235,8 +205,17 @@ class VoiceDriver:
             self.clear_enter_at = None
 
         if self.state == "starting" and now >= self.deadline:
+            self.entrance.stop()
             self._set("off", "Claude didn't start")
             notify("Claude didn't start", "Check the terminal window.")
+
+        elif self.state == "listen" and now >= self.listen_at and not self.entrance.stopped:
+            # Opening entrance: wait for the music and greeting, then stop the
+            # music before the mic listens.
+            if self.entrance.busy(now):
+                return
+            self.entrance.stop()
+            self._listen_soon(now, self.CHIME_GAP)
 
         elif self.state == "listen" and now >= self.listen_at:
             # Clear anything half-typed first: dictation only starts on an empty prompt.
@@ -288,6 +267,7 @@ class VoiceDriver:
                 self._listen_soon(now, self.CHIME_GAP)
         elif ev == "bye":
             self._hush()
+            self.entrance.stop()
             if self.a.speak:
                 start_speaking("-t", "Goodbye. Clap twice when you need me.")
             self._set("off", "chat ended")
@@ -296,18 +276,77 @@ class VoiceDriver:
             self._stop_all("Claude was closed")
         elif ev == "sleep":
             self._hush()
+            self.entrance.stop()
             self._set("off", "voice paused")
             notify("Voice paused", "Clap twice to talk again.")
 
 
-def open_stream(device):
+def frames_pipewire(device):
+    """10 ms frames of int16 audio from pw-record, until the stream ends."""
     cmd = ["pw-record", "--rate", str(RATE), "--channels", "1",
            "--format", "s16", "--latency", f"{FRAME_MS}ms"]
     if device:
         cmd += ["--target", device]
     cmd.append("-")
-    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             bufsize=0)
+    nbytes = RATE * FRAME_MS // 1000 * 2
+    try:
+        while True:
+            buf = b""
+            while len(buf) < nbytes:
+                chunk = proc.stdout.read(nbytes - len(buf))
+                if not chunk:
+                    return
+                buf += chunk
+            yield np.frombuffer(buf, dtype=np.int16)
+    finally:
+        proc.terminate()
+
+
+def _sd_device(device):
+    if device is None:
+        return None
+    return int(device) if str(device).isdigit() else device
+
+
+def frames_portaudio(device):
+    """10 ms frames of int16 audio through PortAudio (sounddevice)."""
+    import sounddevice as sd
+    dev = _sd_device(device)
+    rate = int(sd.query_devices(dev, "input")["default_samplerate"])
+    q = queue.Queue(maxsize=500)
+
+    def callback(indata, frames, time_info, status):
+        try:
+            q.put_nowait(indata[:, 0].copy())
+        except queue.Full:
+            pass
+
+    with sd.InputStream(samplerate=rate, blocksize=rate * FRAME_MS // 1000,
+                        channels=1, dtype="int16", device=dev, callback=callback):
+        while True:
+            try:
+                yield q.get(timeout=5)
+            except queue.Empty:
+                return            # stream stalled: reopen it
+
+
+def audio_frames(device):
+    if IS_LINUX and shutil.which("pw-record"):
+        return frames_pipewire(device)
+    return frames_portaudio(device)
+
+
+def list_devices():
+    if IS_LINUX and shutil.which("pw-record"):
+        subprocess.run(["pw-record", "--list-targets"])
+        return
+    import sounddevice as sd
+    for i, d in enumerate(sd.query_devices()):
+        if d["max_input_channels"] > 0:
+            mark = " (default)" if i == sd.default.device[0] else ""
+            print(f"[{i}] {d['name']}{mark}")
 
 
 class ClapDetector:
@@ -374,29 +413,22 @@ class ClapDetector:
 
 
 def main():
+    log_to_file_if_no_console()
     args = parse_args()
+    if args.list_devices:
+        list_devices()
+        return
     det = ClapDetector(args)
     sender = None if args.calibrate else VoiceDriver(args)
     while True:
-        proc = open_stream(args.device)
         print("listening for double claps...", flush=True)
-        nbytes = FRAME * 2
         n = 0
         try:
-            while True:
-                buf = b""
-                while len(buf) < nbytes:
-                    chunk = proc.stdout.read(nbytes - len(buf))
-                    if not chunk:
-                        break
-                    buf += chunk
-                if len(buf) < nbytes:
-                    break
+            for frame in audio_frames(args.device):
                 now = time.monotonic()
-                frame = np.frombuffer(buf, dtype=np.int16)
+                x = frame.astype(np.float32) / 32768.0
+                rms = float(np.sqrt(np.mean(x * x)))
                 if args.calibrate:
-                    x = frame.astype(np.float32) / 32768.0
-                    rms = float(np.sqrt(np.mean(x * x)))
                     peak = float(np.max(np.abs(x)))
                     n += 1
                     if peak >= args.min_peak or n % 50 == 0:
@@ -404,8 +436,7 @@ def main():
                               f" ratio={rms / det.noise:5.1f}", flush=True)
                 fired = det.feed(frame, now)
                 if sender:
-                    x = frame.astype(np.float32) / 32768.0
-                    sender.feed(float(np.sqrt(np.mean(x * x))), now)
+                    sender.feed(rms, now)
                     if sender.recording:
                         fired = False    # don't re-trigger while you're dictating
                 if fired:
@@ -415,9 +446,11 @@ def main():
                         log("double clap")
                         sender.on_clap(now)
         except KeyboardInterrupt:
-            proc.terminate()
+            if sender:
+                sender.entrance.stop()
             sys.exit(0)
-        proc.terminate()
+        except Exception as e:          # mic unplugged, PortAudio error, ...
+            print(f"audio error: {e}", file=sys.stderr, flush=True)
         print("audio stream ended, restarting in 2s", file=sys.stderr, flush=True)
         time.sleep(2)
 

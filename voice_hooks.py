@@ -10,7 +10,7 @@
     voice_hooks.py ask             PreToolUse(AskUserQuestion)
     voice_hooks.py permission      PermissionRequest
 
-Events for the clap listener are written as files in $XDG_RUNTIME_DIR/wake-clap/events.
+Events for the clap listener are written as files in RUN/events (see common.py).
 
 Menus can't be answered by voice, so:
   * AskUserQuestion is blocked; Claude is told to list the options as a
@@ -26,9 +26,8 @@ import os
 import re
 import sys
 
-RUN = os.environ.get("WAKE_CLAP_RUN") or os.path.join(
-    os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "wake-clap")
-EVENTS = os.path.join(RUN, "events")
+from common import EVENTS, FRESH_NEXT, LAST_ANSWER, RUN
+
 PENDING = os.path.join(RUN, "permission-pending")
 APPROVED = os.path.join(RUN, "permission-approved")
 
@@ -43,8 +42,6 @@ GOODBYE = (r"(good ?bye|bye( bye)?|bye for now|see you( later| soon| around)?|se
 NAMES = (r"( (claude|jarvis|buddy|man|mate|then|now|for now|thanks|thank you|"
          r"have a (nice|good|great) (day|night|one|evening)))*")
 BYE_END = re.compile(rf"(^|\b){GOODBYE}{NAMES}$")
-LAST_ANSWER = os.path.join(RUN, "last-answer.txt")
-FRESH_NEXT = os.path.join(RUN, "fresh-next")   # next clap starts a new conversation
 
 
 def is_goodbye(said):
@@ -91,6 +88,7 @@ def remove(path):
 
 def main():
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
+    os.makedirs(EVENTS, exist_ok=True)
     try:
         data = json.load(sys.stdin)
     except ValueError:

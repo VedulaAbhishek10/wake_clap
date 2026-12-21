@@ -11,3 +11,6 @@ voices/
 .idea/
 *.swp
 .DS_Store
+
+# Entrance music (entrance.py --download)
+music/
