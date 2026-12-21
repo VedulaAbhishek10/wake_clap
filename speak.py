@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Read text aloud with Piper (local neural text-to-speech).
+
+    speak.py FILE        speak the text in FILE (Claude's answer)
+    speak.py -t "text"   speak the given text
+
+Markdown is turned into something sensible to hear: code blocks and tables
+aren't read out (they're on screen), links read as their text, and long
+answers are cut short with "the rest is on screen".
+
+Runs with the project's .venv python (piper-tts is installed there).
+"""
+
+import os
+import re
+import subprocess
+import sys
+import warnings
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+VOICE = os.environ.get("WAKE_CLAP_VOICE",
+                       os.path.join(HERE, "voices", "en_GB-alan-medium.onnx"))
+MAX_CHARS = int(os.environ.get("WAKE_CLAP_SPEAK_MAX", "1200"))
+
+
+def for_speech(md):
+    t = md.replace("\r", "")
+    t = re.sub(r"```.*?(```|$)", "\n(The code is on screen.)\n", t, flags=re.S)
+    lines, in_table = [], False
+    for line in t.split("\n"):
+        s = line.strip()
+        if s.startswith("|"):
+            if not in_table:
+                lines.append("(There's a table on screen.)")
+            in_table = True
+            continue
+        in_table = False
+        s = re.sub(r"^#{1,6}\s*", "", s)                  # headings
+        s = re.sub(r"^[-*+]\s+", "", s)                   # bullets
+        s = re.sub(r"^(\d+)[.)]\s+", r"\1: ", s)          # "1. Red" -> "1: Red"
+        s = re.sub(r"^>\s?", "", s)                       # quotes
+        if re.fullmatch(r"[-*_=]{3,}", s):
+            continue
+        if s and not re.search(r"[.!?:;,)]$", s):
+            s += "."                                      # pause at line ends
+        lines.append(s)
+    t = " ".join(l for l in lines if l)
+    t = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", t)       # images
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)        # links
+    t = re.sub(r"https?://\S+", "a link", t)
+    t = re.sub(r"`([^`]*)`", r"\1", t)                    # inline code
+    t = re.sub(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1", r"\2", t)  # bold/italic
+    t = re.sub(r"(?<![\w.])(?:~|\.{1,2})?/(?:[\w.@-]+/)+([\w.@-]+)", r"\1", t)  # paths
+    t = re.sub(r"\s+", " ", t).strip()
+    if len(t) > MAX_CHARS:
+        cut = t[:MAX_CHARS]
+        end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
+        t = (cut[:end + 1] if end > MAX_CHARS // 2 else cut) + " The rest is on screen."
+    return t
+
+
+def speak(text):
+    text = for_speech(text)
+    if not text:
+        return
+    from piper import PiperVoice
+    voice = PiperVoice.load(VOICE)
+    player = subprocess.Popen(
+        ["pw-play", "--raw", "--rate", str(voice.config.sample_rate),
+         "--channels", "1", "--format", "s16", "-"],
+        stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        for chunk in voice.synthesize(text):
+            player.stdin.write(chunk.audio_int16_bytes)
+        player.stdin.close()
+        player.wait()
+    except (BrokenPipeError, KeyboardInterrupt):
+        player.kill()
+
+
+def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "-t":
+        text = " ".join(sys.argv[2:])
+    elif len(sys.argv) == 2:
+        with open(sys.argv[1], encoding="utf-8") as f:
+            text = f.read()
+    else:
+        sys.exit(__doc__)
+    speak(text)
+
+
+if __name__ == "__main__":
+    main()

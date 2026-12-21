@@ -1,0 +1,2 @@
+# Text-to-speech, installed into .venv (used by speak.py)
+piper-tts
