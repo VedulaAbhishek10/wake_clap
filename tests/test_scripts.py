@@ -9,9 +9,10 @@ import pytest
 
 from conftest import ROOT
 
-SCRIPTS = ["clap_detector.py", "claude_relay.py", "doctor.py", "entrance.py", "speak.py",
-           "stt.py", "tray.py", "voice_hooks.py", "wake_claude.py", "wakeword.py",
-           "tests/clap_eval.py", "tests/record_clips.py"]
+SCRIPTS = ["wake_clap/" + m + ".py" for m in (
+    "cli", "clap_detector", "claude_relay", "doctor", "entrance", "speak", "stt", "tray",
+    "voice_hooks", "wake_claude", "wakeword")] + [
+    "clap_detector.py", "tests/clap_eval.py", "tests/record_clips.py"]
 
 
 @pytest.mark.parametrize("script", SCRIPTS)

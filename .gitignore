@@ -14,3 +14,8 @@ voices/
 
 # Entrance music (entrance.py --download)
 music/
+
+# Packaging
+build/
+dist/
+*.egg-info/

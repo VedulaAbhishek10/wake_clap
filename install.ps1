@@ -24,32 +24,15 @@ if (-not (Get-Command mpv -ErrorAction SilentlyContinue)) {
 Write-Host "==> Python packages (.venv)"
 if (-not (Test-Path .venv)) { & $Python @PyArgs -m venv .venv }
 $VPy = Join-Path $Here ".venv\Scripts\python.exe"
-& $VPy -m pip install -q -r requirements.txt
+& $VPy -m pip install -q -e .
 & $VPy -m pip install -q -U "yt-dlp[default]"   # YouTube changes often
 
 Write-Host "==> voice: $Voice"
-if (-not (Test-Path "voices\$Voice.onnx")) {
-    $Piper = "piper_tts"
-    & $VPy -c "import piper_tts" 2>$null
-    if ($LASTEXITCODE -ne 0) { $Piper = "piper" }
-    & $VPy -m "$Piper.download_voices" $Voice --data-dir voices
-}
+$env:WAKE_CLAP_VOICE_NAME = $Voice
+& $VPy -m wake_clap download-voice
 
 Write-Host "==> start at login"
-$VPyw = Join-Path $Here ".venv\Scripts\pythonw.exe"
-$Startup = [Environment]::GetFolderPath("Startup")
-$Shell = New-Object -ComObject WScript.Shell
-$Link = $Shell.CreateShortcut((Join-Path $Startup "Wake Clap.lnk"))
-$Link.TargetPath = $VPyw
-$Link.Arguments = "`"$(Join-Path $Here 'clap_detector.py')`""
-$Link.WorkingDirectory = $Here
-$Link.Save()
-
-Get-CimInstance Win32_Process -Filter "Name = 'pythonw.exe'" |
-    Where-Object { $_.CommandLine -like "*clap_detector.py*" } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-Start-Process -FilePath $VPyw -ArgumentList "`"$(Join-Path $Here 'clap_detector.py')`"" -WorkingDirectory $Here
-
-Write-Host "Done. Clap twice to start. Logs: $env:TEMP\wake-clap\wake-clap.log"
+& $VPy -m wake_clap install-service
+Write-Host "Done. Clap twice to start. If something doesn't work: .venv\Scripts\wake-clap doctor"
 Write-Host "Windows asks for Microphone access the first time: allow it"
 Write-Host "(Settings > Privacy > Microphone > Let desktop apps access your microphone)."

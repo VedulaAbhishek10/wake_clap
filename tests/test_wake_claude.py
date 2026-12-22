@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-import wake_claude
+from wake_clap import wake_claude
 
 
 @pytest.fixture

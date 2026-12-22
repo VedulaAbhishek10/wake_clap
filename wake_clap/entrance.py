@@ -17,6 +17,7 @@ Try it on its own:
     entrance.py --no-music          # just the greeting
 """
 
+import sys
 import argparse
 import os
 import shutil
@@ -25,8 +26,11 @@ import threading
 import time
 import webbrowser
 
-from common import (HERE, IS_LINUX, IS_MAC, IS_WIN, PYTHON, RUN, applescript_str,
-                    kill, log, play_file, run_quiet, spawn)
+if __package__ in (None, ""):     # run as a file: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from wake_clap.common import (DATA, IS_LINUX, IS_MAC, IS_WIN, PYTHON, RUN, applescript_str,
+                    kill, log, play_file, run_quiet, script, spawn)
 
 MUSIC_LOG = os.path.join(RUN, "music.log")   # what the YouTube player said
 
@@ -36,7 +40,7 @@ START_AT = 6            # seconds into the song: straight to the riff
 GREETING = "Welcome back sir. Initializing all systems."
 SOURCES = ("auto", "file", "spotify", "youtube", "browser")
 # Used when it exists: made by `entrance.py --download`, or put your own here.
-LOCAL_SONG = os.path.join(HERE, "music", "back-in-black.mp3")
+LOCAL_SONG = os.path.join(DATA, "music", "back-in-black.mp3")
 CLIP_SECONDS = 60
 
 
@@ -202,7 +206,7 @@ def say(text, voice="system"):
     """Say text out loud. "system": the computer's own voice; "piper": the
     voice Claude's answers are read in. Returns the process (or None)."""
     if voice == "piper":
-        return spawn([PYTHON, os.path.join(HERE, "speak.py"), "-t", text])
+        return spawn([*script("speak"), "-t", text])
     if IS_MAC:
         return spawn(["say", "-v", "Daniel", "-r", "180", text])
     if IS_WIN:
@@ -379,7 +383,7 @@ def main():
     p = argparse.ArgumentParser(description="Play the entrance on its own, to try it.")
     add_args(p)
     p.add_argument("--download", action="store_true",
-                   help=f"save the song to {os.path.relpath(LOCAL_SONG, HERE)} and exit")
+                   help=f"save the song to {LOCAL_SONG} and exit")
     a = p.parse_args()
     if a.download:
         download()

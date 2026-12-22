@@ -1,6 +1,6 @@
 """speak.py: turning Claude's markdown into something worth hearing."""
 
-import speak
+from wake_clap import speak
 
 
 def said(md):

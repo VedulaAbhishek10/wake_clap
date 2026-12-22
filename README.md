@@ -71,7 +71,7 @@ Where the music comes from, the first that works:
 
 | | Source | Needs |
 |---|---|---|
-| 1 | a local file | `music/back-in-black.mp3` (made by `entrance.py --download`, see below), or any file with `--music-file` |
+| 1 | a local file | `music/back-in-black.mp3` (made by `wake-clap download-music`, see below), or any file with `--music-file` |
 | 2 | Spotify | the Spotify desktop app installed (logged in). Linux: controlled over MPRIS; macOS: AppleScript; Windows: opens the track and presses the media Play key |
 | 3 | YouTube, hidden | `mpv` (it uses `yt-dlp`), or `yt-dlp` + `ffplay`. Just the audio, no window |
 | 4 | YouTube in the browser | nothing. **Can't be stopped automatically**: pause it yourself before you talk |
@@ -80,7 +80,7 @@ Where the music comes from, the first that works:
 so save the song once and it starts instantly, offline:
 
 ```bash
-.venv/bin/python entrance.py --download     # music/back-in-black.mp3, 1 min from the riff
+wake-clap download-music     # music/back-in-black.mp3, 1 min from the riff
 ```
 
 It's for your own use (downloading is against YouTube's terms), so it isn't
@@ -92,8 +92,8 @@ The greeting uses the computer's own voice (`spd-say`/`espeak-ng` on Linux,
 voice Claude's answers are read in. Try it without clapping:
 
 ```bash
-.venv/bin/python entrance.py                       # the whole thing
-.venv/bin/python entrance.py --music-source spotify
+python -m wake_clap.entrance                       # the whole thing
+python -m wake_clap.entrance --music-source spotify
 ```
 
 ## Install
@@ -110,26 +110,37 @@ cd wake_clap
 powershell -ExecutionPolicy Bypass -File install.ps1   # Windows
 ```
 
-The installer creates `.venv` with the Python packages (`requirements.txt`),
-downloads the Piper voice into `voices/`, and starts the listener at login
-from this folder. Run it again after moving the folder or changing the code.
+The installer creates `.venv`, installs Wake Clap into it (`pip install -e .`,
+which gives you the `wake-clap` command in `.venv/bin`), downloads the Piper
+voice into `voices/`, and starts the listener at login (`wake-clap
+install-service`). Run it again after moving the folder.
+
+Everyday commands (from the clone: `.venv/bin/wake-clap`):
+
+```bash
+wake-clap status          # running? listening, thinking, speaking?
+wake-clap stop / start    # the background service
+wake-clap doctor          # check everything, with a fix for each problem
+wake-clap run --help      # every option
+```
 
 **Linux** (systemd user service `wake-clap`):
 
 ```bash
 journalctl --user -u wake-clap -f                   # watch it work
 systemctl --user restart wake-clap.service          # after changing the code
-systemctl --user disable --now wake-clap.service    # stop / disable
+wake-clap uninstall-service                         # stop starting it at login
 ```
 
 **macOS** (launchd agent `com.wakeclap`): logs in
 `~/Library/Logs/wake-clap.log`; stop with
-`launchctl unload ~/Library/LaunchAgents/com.wakeclap.plist`. Allow
+`wake-clap stop`. Allow
 Microphone access, and Automation access to Terminal, when macOS asks.
 
 **Windows** (shortcut "Wake Clap" in your Startup folder, runs `pythonw`
 with no window): logs in `%TEMP%\wake-clap\wake-clap.log`; stop it in Task
-Manager (pythonw.exe) and delete the shortcut to disable. Claude runs in a
+Manager (pythonw.exe) or with `wake-clap stop`; `wake-clap uninstall-service`
+removes the shortcut. Claude runs in a
 console window through ConPTY (`pywinpty`).
 
 ## Switching projects by voice
@@ -163,11 +174,11 @@ login (API key, Bedrock, ...), and other languages work too.
 .venv/bin/pip install faster-whisper     # ~100 MB, once
 ```
 
-Then add `--stt local` to the service's `ExecStart=` line. The model
+Then reinstall the service with it: `wake-clap install-service -- --stt local`. The model
 (`base.en`, ~150 MB) downloads on first use. Options: `--whisper-model
 small.en` (more accurate, slower), `--whisper-model small --language de`
 for other languages, `--whisper-device cuda` for an NVIDIA GPU (falls back to
-the CPU if CUDA isn't set up). Try a recording with `stt.py file.wav`.
+the CPU if CUDA isn't set up). Try a recording with `python -m wake_clap.stt file.wav`.
 
 On a laptop CPU, `base.en` writes down a 5-second sentence in under a second.
 
@@ -179,14 +190,14 @@ Say "Hey Jarvis" instead of clapping, with
 ```bash
 .venv/bin/pip install --no-deps openwakeword==0.6.0
 .venv/bin/pip install scipy scikit-learn tqdm requests
-.venv/bin/python wakeword.py          # try it: prints each detection
+.venv/bin/python -m wake_clap.wakeword   # try it: prints each detection
 ```
 
 (`--no-deps` because openWakeWord lists `tflite-runtime` on Linux, which has no
 builds for current Pythons; Wake Clap uses its ONNX models instead.)
 
-Then add `--wake both` (claps or the word) or `--wake word` (word only) to the
-service's `ExecStart=` line. The models (~5 MB) download on first use. Each
+Then reinstall the service with `--wake both` (claps or the word) or `--wake
+word` (word only), e.g. `wake-clap install-service -- --wake both`. The models (~5 MB) download on first use. Each
 detection is logged with its score: if it ever triggers by itself, raise
 `--wake-threshold` (default 0.5). `--wake-word` takes another openWakeWord
 model name or your own `.onnx`. Saying it while Claude talks cuts it short,
@@ -246,7 +257,7 @@ venv. Without a tray everything else works as before.
 ## When something doesn't work
 
 ```bash
-.venv/bin/python doctor.py
+.venv/bin/wake-clap doctor
 ```
 
 It records a second from the mic, plays a short tone, and checks Claude Code
@@ -256,16 +267,15 @@ last errors in the log. Each line is a tick or a cross with a one-line fix.
 
 ## Tuning
 
-Stop the service (`systemctl --user stop wake-clap`), then run:
+Stop the service (`wake-clap stop`), then run:
 
 ```bash
-.venv/bin/python clap_detector.py --calibrate
+.venv/bin/wake-clap calibrate
 ```
 
 Clap a few times. It prints levels and `>>> DOUBLE CLAP detected` without
-launching anything. Adjust options and add them to the `ExecStart=` line in
-`~/.config/systemd/user/wake-clap.service`, then `systemctl --user daemon-reload`
-and restart:
+launching anything. To keep options, pass them when installing the service,
+e.g. `wake-clap install-service -- --min-peak 0.06 --wake both`:
 
 | Option | Default | Change it if |
 |---|---|---|
@@ -281,7 +291,7 @@ and restart:
 | `--stt` | claude | `local`: transcribe on your machine with Whisper (see below) |
 | `--interrupt` | off | talking over Claude should stop it (headphones or echo cancellation: see below) |
 | `--progress` | speech | while Claude works it says what it's doing ("Running the tests"), at most every 25 s and not for quick answers; `tick` for a soft tick instead, `off` for silence |
-| `--action` | `wake_claude.py` | run something else |
+| `--action` | open Claude | run something else |
 | `--no-music` / `--no-greeting` | on | you want a quiet start |
 | `--music-source` | auto | force `spotify`, `youtube`, `browser` or `file` |
 | `--music-file` | none | play your own file instead |

@@ -29,7 +29,7 @@ import numpy as np
 import clap_eval
 from clap_eval import Clip
 
-import clap_detector
+from wake_clap import clap_detector
 
 LEAD_IN = 2.0   # seconds of quiet before "GO"
 

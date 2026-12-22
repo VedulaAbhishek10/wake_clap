@@ -3,3 +3,7 @@ line-length = 100
 [lint]
 # pyflakes, pycodestyle errors/warnings, bugbear (likely bugs)
 select = ["F", "E", "W", "B"]
+
+[lint.per-file-ignores]
+# Modules can run as files: a preamble puts the package on sys.path first.
+"wake_clap/*.py" = ["E402"]

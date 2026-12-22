@@ -9,10 +9,15 @@ Models download once from Hugging Face on first use (base.en is ~150 MB).
 Needs: pip install faster-whisper
 """
 
+import os
 import argparse
 import re
 import sys
 import threading
+
+if __package__ in (None, ""):     # run as a file: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 
 import numpy as np
 

@@ -3,8 +3,8 @@
 import io
 import wave
 
-import doctor
-from doctor import BAD, NOTE, OK, Check
+from wake_clap import doctor
+from wake_clap.doctor import BAD, NOTE, OK, Check
 
 
 def test_find_problems_keeps_the_last_few_without_repeats():

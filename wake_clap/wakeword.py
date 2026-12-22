@@ -17,6 +17,10 @@ import os
 import sys
 import time
 
+if __package__ in (None, ""):     # run as a file: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 import numpy as np
 
 CHUNK = 1280                  # openWakeWord's step: 80 ms at 16 kHz
@@ -56,7 +60,7 @@ class WakeWord:
         self.last_score = 0.0
 
     def feed(self, frame, rate, now):
-        import stt
+        from wake_clap import stt
         x = frame if rate == 16000 else \
             (stt.to_16k_float(frame, rate) * 32767).astype(np.int16)
         self.buf = np.concatenate([self.buf, x])
@@ -81,7 +85,7 @@ def main():
     a = p.parse_args()
     if not available():
         sys.exit(__doc__)
-    import clap_detector
+    from wake_clap import clap_detector
     ww = WakeWord(a.model, a.threshold)
     print(f"say '{os.path.basename(a.model).split('_v')[0].replace('_', ' ')}'...", flush=True)
     try:

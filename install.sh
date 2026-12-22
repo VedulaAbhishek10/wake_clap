@@ -23,33 +23,12 @@ command -v mpv >/dev/null || { command -v yt-dlp >/dev/null && command -v ffplay
 
 echo "==> Python packages (.venv)"
 [ -d .venv ] || python3 -m venv .venv
-.venv/bin/pip install -q -r requirements.txt
+.venv/bin/pip install -q -e .
 .venv/bin/pip install -q -U "yt-dlp[default]"   # YouTube changes often
 
 echo "==> voice: $VOICE"
-[ -f "voices/$VOICE.onnx" ] ||
-    .venv/bin/python -m "$(.venv/bin/python -c 'import piper_tts' 2>/dev/null &&
-        echo piper_tts || echo piper).download_voices" "$VOICE" --data-dir voices
+WAKE_CLAP_VOICE_NAME="$VOICE" .venv/bin/wake-clap download-voice
 
-chmod +x clap_detector.py wake_claude.py entrance.py doctor.py
-
-if [ "$OS" = Darwin ]; then
-    echo "==> launchd agent"
-    PLIST="$HOME/Library/LaunchAgents/com.wakeclap.plist"
-    mkdir -p "$HOME/Library/LaunchAgents"
-    launchctl unload "$PLIST" 2>/dev/null || true
-    sed -e "s|@WAKE_CLAP_DIR@|$HERE|g" -e "s|@HOME@|$HOME|g" macos/com.wakeclap.plist > "$PLIST"
-    launchctl load "$PLIST"
-    echo "Done. Clap twice to start. Logs: tail -f ~/Library/Logs/wake-clap.log"
-    echo "macOS asks for Microphone access the first time (and Automation access"
-    echo "to Terminal when Claude first opens): allow both."
-else
-    echo "==> systemd user service"
-    mkdir -p "$HOME/.config/systemd/user"
-    sed "s|@WAKE_CLAP_DIR@|$HERE|g" systemd/wake-clap.service \
-        > "$HOME/.config/systemd/user/wake-clap.service"
-    systemctl --user daemon-reload
-    systemctl --user enable wake-clap.service
-    systemctl --user restart wake-clap.service
-    echo "Done. Clap twice to start. Logs: journalctl --user -u wake-clap -f"
-fi
+echo "==> start at login"
+.venv/bin/wake-clap install-service
+echo "Done. Clap twice to start. If something doesn't work: .venv/bin/wake-clap doctor"

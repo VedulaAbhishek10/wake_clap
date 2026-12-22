@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-import config
+from wake_clap import config
 
 
 def test_missing_and_broken_files(tmp_path):

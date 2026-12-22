@@ -8,10 +8,10 @@ import sys
 
 import pytest
 
-import voice_hooks
+from wake_clap import voice_hooks
 from conftest import ROOT
 
-HOOKS = os.path.join(ROOT, "voice_hooks.py")
+HOOKS = os.path.join(ROOT, "wake_clap", "voice_hooks.py")
 
 
 @pytest.mark.parametrize("said", [

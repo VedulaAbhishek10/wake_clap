@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-import tray
+from wake_clap import tray
 
 
 def write(path, **d):
@@ -60,7 +60,7 @@ def test_pause_flag(tmp_path, monkeypatch):
 
 
 def test_tray_and_listener_agree_on_files():
-    import clap_detector
+    from wake_clap import clap_detector
     assert tray.STATE == clap_detector.STATE
     assert tray.PAUSED == clap_detector.PAUSED
 

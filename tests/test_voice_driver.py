@@ -7,8 +7,8 @@ import time
 import numpy as np
 import pytest
 
-import clap_detector
-from clap_detector import VoiceDriver
+from wake_clap import clap_detector
+from wake_clap.clap_detector import VoiceDriver
 
 FRAME = clap_detector.FRAME_MS / 1000
 QUIET, LOUD = 0.0005, 0.05          # rms of silence / of talking
@@ -662,7 +662,7 @@ def test_local_stt_stops_very_long_recordings(w, monkeypatch):
 
 
 def test_local_stt_without_faster_whisper_falls_back(w, monkeypatch):
-    import stt
+    from wake_clap import stt
     monkeypatch.setattr(stt, "available", lambda: False)
     d = w.driver("--stt", "local")
     assert not d.local

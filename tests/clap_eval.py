@@ -32,7 +32,7 @@ FIELDS = ["file", "expected", "kind", "description"]
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import clap_detector  # noqa: E402
+from wake_clap import clap_detector  # noqa: E402
 
 # The live loop uses time.monotonic(), which is far from zero. Start the fake
 # clock there too, or the detector's cooldown (measured from 0) would swallow

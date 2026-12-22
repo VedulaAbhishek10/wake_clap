@@ -12,10 +12,31 @@ import sys
 import tempfile
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))   # the wake_clap package
+CLONE = os.path.dirname(HERE)                        # the git checkout, if run from one
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
+
+
+def _data_dir():
+    """Where the voice and the entrance song live. A git checkout that already
+    has voices/ or music/ keeps using them; an installed package uses the
+    platform's data folder."""
+    if os.environ.get("WAKE_CLAP_DATA"):
+        return os.environ["WAKE_CLAP_DATA"]
+    if any(os.path.isdir(os.path.join(CLONE, d)) for d in ("voices", "music")):
+        return CLONE
+    if IS_WIN:
+        return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+                            "wake-clap")
+    if IS_MAC:
+        return os.path.expanduser("~/Library/Application Support/wake-clap")
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or
+                        os.path.expanduser("~/.local/share"), "wake-clap")
+
+
+DATA = _data_dir()
 
 
 def _run_dir():
@@ -35,11 +56,23 @@ FRESH_NEXT = os.path.join(RUN, "fresh-next")   # next clap starts a new conversa
 RELAY_SOCK = os.path.join(RUN, "relay.sock")
 RELAY_PORT = os.path.join(RUN, "relay.port")
 
-if IS_WIN:
-    VENV_PY = os.path.join(HERE, ".venv", "Scripts", "python.exe")
-else:
-    VENV_PY = os.path.join(HERE, ".venv", "bin", "python")
-PYTHON = VENV_PY if os.path.exists(VENV_PY) else sys.executable
+def _python():
+    """The interpreter for our own child processes and Claude's hooks: this
+    one, but never pythonw (hooks must be able to print)."""
+    exe = sys.executable
+    if IS_WIN and exe.lower().endswith("pythonw.exe"):
+        console = exe[: -len("pythonw.exe")] + "python.exe"
+        if os.path.exists(console):
+            return console
+    return exe
+
+
+PYTHON = _python()
+
+
+def script(name):
+    """Command to run one of our modules as a program (works installed or not)."""
+    return [PYTHON, os.path.join(HERE, f"{name}.py")]
 
 
 def log(msg):

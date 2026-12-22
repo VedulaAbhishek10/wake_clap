@@ -6,10 +6,10 @@ import os
 import numpy as np
 import pytest
 
-import clap_detector
-import speak
-import stt
-import wakeword
+from wake_clap import clap_detector
+from wake_clap import speak
+from wake_clap import stt
+from wake_clap import wakeword
 
 
 class FakeModel:

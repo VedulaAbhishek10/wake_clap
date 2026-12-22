@@ -19,11 +19,16 @@ import subprocess
 import sys
 import warnings
 
+if __package__ in (None, ""):     # run as a file: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from wake_clap.common import DATA  # noqa: E402
+
+
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 VOICE = os.environ.get("WAKE_CLAP_VOICE",
-                       os.path.join(HERE, "voices", "en_GB-alan-medium.onnx"))
+                       os.path.join(DATA, "voices", "en_GB-alan-medium.onnx"))
 MAX_CHARS = int(os.environ.get("WAKE_CLAP_SPEAK_MAX", "1200"))
 
 

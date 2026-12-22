@@ -22,8 +22,11 @@ import shutil
 import subprocess
 import sys
 
-from common import (EVENTS, FRESH_NEXT, HERE, IS_MAC, IS_WIN, PYTHON, RELAY_PORT,
-                    RELAY_SOCK, RUN, applescript_str, log)
+if __package__ in (None, ""):     # run as a file: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from wake_clap.common import (EVENTS, FRESH_NEXT, IS_MAC, IS_WIN, PYTHON, RELAY_PORT,
+                    RELAY_SOCK, RUN, applescript_str, log, script)
 
 HOME = os.path.expanduser("~")
 WORKDIR = os.environ.get("WAKE_CLAP_DIR", HOME)
@@ -45,7 +48,7 @@ def find_claude():
 def write_settings():
     """Voice in tap mode plus our hooks. Passed with --settings, so your own
     settings are left alone."""
-    hook_py = os.path.join(HERE, "voice_hooks.py")
+    hook_py = script("voice_hooks")[1]
     # Hooks run through a shell (Git Bash on Windows): forward slashes and
     # double quotes work in all of them.
     base = f'"{PYTHON}" "{hook_py}"'.replace("\\", "/")
@@ -124,7 +127,7 @@ def main():
             os.remove(os.path.join(RUN, name))
 
     endpoint = RELAY_PORT if IS_WIN else RELAY_SOCK
-    cmd = [PYTHON, os.path.join(HERE, "claude_relay.py"), endpoint, find_claude(),
+    cmd = [*script("claude_relay"), endpoint, find_claude(),
            *continue_flag(), "--settings", write_settings()]
     if not open_terminal(cmd):
         log("no terminal found")

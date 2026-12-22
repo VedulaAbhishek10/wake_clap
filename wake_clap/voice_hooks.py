@@ -30,7 +30,10 @@ import os
 import re
 import sys
 
-from common import EVENTS, FRESH_NEXT, LAST_ANSWER, RUN
+if __package__ in (None, ""):     # run as a file: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from wake_clap.common import EVENTS, FRESH_NEXT, LAST_ANSWER, RUN
 
 PROGRESS = os.path.join(RUN, "progress.txt")
 SWITCH_TO = os.path.join(RUN, "switch-to")     # "name\nfolder" for the listener
@@ -100,7 +103,7 @@ def project_switch(said):
     """(name, folder) when the prompt asks to open a project from the config."""
     if len(said.split()) > 10:
         return None
-    import config
+    from wake_clap import config
     target = config.match_project(said, config.projects())
     if target and not os.path.isdir(target[1]):
         return None                    # a stale entry: let Claude answer instead

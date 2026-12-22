@@ -11,7 +11,7 @@ import difflib
 import os
 import re
 
-from common import IS_MAC, IS_WIN, log
+from wake_clap.common import IS_MAC, IS_WIN, log
 
 
 def path():

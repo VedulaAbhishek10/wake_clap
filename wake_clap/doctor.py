@@ -21,7 +21,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from common import HERE, IS_LINUX, IS_MAC, IS_WIN, PYTHON, RUN, play_file
+if __package__ in (None, ""):     # run as a file: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from wake_clap.common import IS_LINUX, IS_MAC, IS_WIN, PYTHON, RUN, play_file
 
 OK, BAD, NOTE = "ok", "bad", "note"     # NOTE: optional, not needed to work
 
@@ -47,13 +50,14 @@ def check_packages():
                if not any(importlib.util.find_spec(m) for m in mods)]
     if missing:
         return Check("Python packages", BAD, "missing: " + ", ".join(missing),
-                     f'"{PYTHON}" -m pip install -r requirements.txt')
+                     f'"{PYTHON}" -m pip install -e .  (in the wake_clap folder), '
+                     'or reinstall wake-clap')
     return Check("Python packages", OK, "installed")
 
 
 def mic_level(seconds=1.0, device=None, timeout=6.0):
     """Record from the detector's microphone. Returns (peak, rms) or raises."""
-    import clap_detector
+    from wake_clap import clap_detector
     got, err = [], []
 
     def rec():
@@ -145,7 +149,7 @@ def parse_auth(text):
 
 
 def check_claude():
-    from wake_claude import find_claude
+    from wake_clap.wake_claude import find_claude
     exe = find_claude()
     if not (os.path.exists(exe) or shutil.which(exe)):
         return [Check("Claude Code", BAD, "claude not found",
@@ -179,23 +183,23 @@ def check_claude():
 
 
 def check_voice():
-    import speak
+    from wake_clap import speak
     if not os.path.exists(speak.VOICE):
-        return Check("Piper voice", BAD, f"missing: {os.path.relpath(speak.VOICE, HERE)}",
-                     "run the installer again (it downloads the voice)")
+        return Check("Piper voice", BAD, f"missing: {speak.VOICE}",
+                     "wake-clap download-voice")
     if not os.path.exists(speak.VOICE + ".json"):
         return Check("Piper voice", BAD, "the voice's .onnx.json file is missing",
-                     "run the installer again (it downloads the voice)")
+                     "wake-clap download-voice")
     return Check("Piper voice", OK, os.path.basename(speak.VOICE))
 
 
 def check_song():
-    import entrance
+    from wake_clap import entrance
     if os.path.exists(entrance.LOCAL_SONG):
-        return Check("Entrance song", OK, os.path.relpath(entrance.LOCAL_SONG, HERE))
+        return Check("Entrance song", OK, entrance.LOCAL_SONG)
     src = "Spotify" if entrance.spotify_installed() else "YouTube or the browser"
     return Check("Entrance song", NOTE, f"no local file: it will come from {src}",
-                 f'for a faster, more reliable start: "{PYTHON}" entrance.py --download')
+                 'for a faster, more reliable start: wake-clap download-music')
 
 
 def check_terminal():
@@ -215,7 +219,7 @@ def check_tray():
         return Check("Tray icon", NOTE, f"not available ({e})",
                      f'"{PYTHON}" -m pip install pystray Pillow')
     if IS_LINUX:
-        import tray
+        from wake_clap import tray
         why = tray.linux_tray_missing(pystray.Icon.__module__)
         if why:
             return Check("Tray icon", NOTE, why.split(" (")[0],
@@ -226,8 +230,8 @@ def check_tray():
 
 def check_extras():
     """Optional: local speech-to-text and the wake word."""
-    import stt
-    import wakeword
+    from wake_clap import stt
+    from wake_clap import wakeword
     have = [n for n, ok in (("local speech-to-text", stt.available()),
                             ("wake word", wakeword.available())) if ok]
     missing = [n for n in ("local speech-to-text", "wake word") if n not in have]
@@ -251,15 +255,14 @@ def check_service():
         if state == "active":
             return Check("Background service", OK, "running (systemd)")
         return Check("Background service", BAD, f"not running ({state})",
-                     "systemctl --user restart wake-clap   (or run ./install.sh)")
+                     "wake-clap start   (or wake-clap install-service)")
     if IS_MAC:
         r = _run(["launchctl", "list", "com.wakeclap"])
         pid = re.search(r'"PID"\s*=\s*(\d+)', r.stdout) if r and r.returncode == 0 else None
         if pid:
             return Check("Background service", OK, f"running (launchd, pid {pid.group(1)})")
         return Check("Background service", BAD, "not running",
-                     "launchctl load ~/Library/LaunchAgents/com.wakeclap.plist "
-                     "(or run ./install.sh)")
+                     "wake-clap start   (or wake-clap install-service)")
     r = _run(["powershell", "-NoProfile", "-Command",
               "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "
               "'*clap_detector.py*' } | Select-Object -ExpandProperty ProcessId"], timeout=20)
@@ -267,7 +270,7 @@ def check_service():
     if pids:
         return Check("Background service", OK, f"running (pid {pids[0]})")
     return Check("Background service", BAD, "not running",
-                 "sign out and in again, or run install.ps1")
+                 "wake-clap start   (or wake-clap install-service)")
 
 
 # Log lines worth showing: crashes, audio trouble, Claude or music failing.
@@ -307,7 +310,7 @@ def log_lines():
         lines = read_tail(os.path.expanduser("~/Library/Logs/wake-clap.log"))
     else:
         lines = read_tail(os.path.join(RUN, "wake-clap.log"))
-    import entrance
+    from wake_clap import entrance
     return lines + ["music: " + line for line in read_tail(entrance.MUSIC_LOG, 200)]
 
 

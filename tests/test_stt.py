@@ -6,8 +6,8 @@ import os
 import numpy as np
 import pytest
 
-import speak
-import stt
+from wake_clap import speak
+from wake_clap import stt
 
 
 def test_resample_to_16k():

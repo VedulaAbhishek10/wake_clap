@@ -26,7 +26,10 @@ import sys
 import threading
 import time
 
-from common import IS_LINUX, IS_MAC, IS_WIN, RUN, log
+if __package__ in (None, ""):     # run as a file: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from wake_clap.common import IS_LINUX, IS_MAC, IS_WIN, RUN, log
 
 STATE = os.path.join(RUN, "state.json")
 PAUSED = os.path.join(RUN, "paused")
@@ -115,7 +118,7 @@ def set_paused(on):
 
 def open_log():
     if IS_LINUX:
-        from wake_claude import open_terminal
+        from wake_clap.wake_claude import open_terminal
         open_terminal(["journalctl", "--user", "-u", "wake-clap", "-f", "-n", "200"])
     elif IS_MAC:
         subprocess.Popen(["open", "-a", "Console",
