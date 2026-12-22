@@ -1,0 +1,39 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Linux, macOS, Windows]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: "`wake-clap --version`, `claude --version`, and your desktop (e.g. GNOME 49, Wayland)"
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `wake-clap doctor`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Last lines of the log
+      description: |
+        Linux: `journalctl --user -u wake-clap -n 100`
+        macOS: `tail -100 ~/Library/Logs/wake-clap.log`
+        Windows: `%TEMP%\wake-clap\wake-clap.log`
+        Remove anything private (prompts you dictated appear in it with stt = "local").
+      render: text
