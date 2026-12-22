@@ -35,5 +35,5 @@ body:
         Linux: `journalctl --user -u wake-clap -n 100`
         macOS: `tail -100 ~/Library/Logs/wake-clap.log`
         Windows: `%TEMP%\wake-clap\wake-clap.log`
-        Remove anything private (prompts you dictated appear in it with stt = "local").
+        Remove anything private before posting.
       render: text

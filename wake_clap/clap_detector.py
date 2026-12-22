@@ -533,7 +533,7 @@ class VoiceDriver:
             log("heard nothing to send")
             self._listen_soon(now, self.CHIME_GAP)
             return
-        log(f"heard: {text}")
+        log(f"heard {len(text.split())} words")     # not the words: logs are kept
         if not type_keys(b"\x15" + text.encode("utf-8")):
             self._set("off", "Claude isn't running")
             return
