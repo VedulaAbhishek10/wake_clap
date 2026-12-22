@@ -41,3 +41,27 @@ def test_launchd_plist_is_valid():
     assert d["Label"] == "com.wakeclap" and d["KeepAlive"] is True
     assert d["ProgramArguments"][0] == cli.PYTHON
     assert d["ProgramArguments"][-2:] == ["--stt", "local"]
+
+
+def test_config_path_and_show(tmp_path, monkeypatch, capsys):
+    cfg = tmp_path / "config.toml"
+    monkeypatch.setenv("WAKE_CLAP_CONFIG", str(cfg))
+    assert cli.main(["config", "--path"]) == 0
+    assert capsys.readouterr().out.strip() == str(cfg)
+    cfg.write_text('wake = "both"\nsilence = 1\n[projects]\nwork = "/w"\n')
+    cli.main(["config", "--show"])
+    out = capsys.readouterr().out
+    assert "wake = 'both'   # from the config file" in out
+    assert "silence = 1.0   # from the config file" in out
+    assert "ratio = 8.0\n" in out and 'project "work"' in out
+
+
+def test_config_creates_the_template_and_opens_it(tmp_path, monkeypatch):
+    cfg = tmp_path / "sub" / "config.toml"
+    monkeypatch.setenv("WAKE_CLAP_CONFIG", str(cfg))
+    opened = []
+    monkeypatch.setattr(cli.subprocess, "call", lambda cmd: opened.append(cmd) or 0)
+    monkeypatch.setenv("EDITOR", "myeditor --wait")
+    assert cli.main(["config"]) == 0
+    assert opened == [["myeditor", "--wait", str(cfg)]]
+    assert "# wake = \"clap\"" in cfg.read_text()

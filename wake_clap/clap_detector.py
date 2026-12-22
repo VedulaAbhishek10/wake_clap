@@ -37,8 +37,10 @@ RATE = 16000     # pw-record; with sounddevice, the device's own rate is used
 FRAME_MS = 10    # analysis frame
 
 
-def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Run a command on a double clap.")
+def build_parser():
+    p = argparse.ArgumentParser(
+        description="Listen for a double clap (or the wake word) and talk to Claude. "
+                    "Every option can also be set in the config file (wake-clap config).")
     p.add_argument("--action", default=None,
                    help="command to run on a double clap (default: open Claude "
                         "with wake_claude.py)")
@@ -93,7 +95,89 @@ def parse_args(argv=None):
                    help="RMS level (0..1) that counts as talking; 0 = auto "
                         "(3x the room's background noise)")
     entrance.add_args(p)
+    return p
+
+
+# Command-line-only options, not settings.
+NOT_SETTINGS = {"help", "list_devices", "calibrate"}
+# Settings used elsewhere (wake_claude.py), not options here.
+OTHER_SETTINGS = {"folder"}
+
+
+def parse_args(argv=None, cfg=None):
+    """Options: built-in defaults, then the config file, then the command line."""
+    p = build_parser()
+    if cfg is None:
+        from wake_clap import config
+        cfg = config.load()
+    p.set_defaults(**config_defaults(p, cfg))
     return p.parse_args(argv)
+
+
+def config_defaults(parser, cfg):
+    """The config file's top-level settings, checked against the options."""
+    actions = {a.dest: a for a in parser._actions if a.dest not in NOT_SETTINGS}
+    out = {}
+    for key, value in cfg.items():
+        if isinstance(value, dict):
+            continue                              # tables: [projects], ...
+        dest = key.replace("-", "_")
+        if dest in OTHER_SETTINGS:
+            continue
+        a = actions.get(dest)
+        if value == "":
+            value = None                          # "" in the file: not set
+        if a is None:
+            log(f"config: unknown setting '{key}' (see wake-clap run --help)")
+            continue
+        if isinstance(a, (argparse._StoreTrueAction, argparse._StoreFalseAction)):
+            if not isinstance(value, bool):
+                log(f"config: '{key}' should be true or false")
+                continue
+        elif value is None:
+            pass
+        elif a.type is not None and not isinstance(value, bool):
+            try:
+                value = a.type(value)
+            except (TypeError, ValueError):
+                log(f"config: '{key}' should be a {a.type.__name__}")
+                continue
+        elif value is not None and not isinstance(value, str):
+            value = str(value)
+        if a.choices and value not in a.choices:
+            log(f"config: '{key}' must be one of {', '.join(map(str, a.choices))}")
+            continue
+        out[dest] = value
+    return out
+
+
+def config_template():
+    """A config file with every setting commented out, from the options."""
+    lines = ["# Wake Clap settings. Uncomment and change what you need, then restart:",
+             "#   wake-clap stop && wake-clap start",
+             "# The command line overrides these (wake-clap run --help).", ""]
+    for a in build_parser()._actions:
+        if a.dest in NOT_SETTINGS or a.help is None:
+            continue
+        key = a.dest.replace("_", "-")
+        text = " ".join(a.help.split())
+        if isinstance(a, argparse._StoreFalseAction):
+            value, text = "true", f"false: {text}"
+        elif isinstance(a, argparse._StoreTrueAction):
+            value, text = "false", f"true: {text}"
+        elif a.default is None:
+            value = '""'
+        elif isinstance(a.default, str):
+            value = f'"{a.default}"'
+        else:
+            value = repr(a.default)
+        lines.append(f"# {text}")
+        lines.append(f"# {key} = {value}")
+        lines.append("")
+    lines += ["# Folder Claude opens in (default: your home):", '# folder = "~/code"', "",
+              "# Say \"open the <name> project\" to switch:", "[projects]",
+              '# "wake clap" = "~/code/wake_clap"', ""]
+    return "\n".join(lines)
 
 
 PROGRESS = os.path.join(RUN, "progress.txt")   # written by voice_hooks.py

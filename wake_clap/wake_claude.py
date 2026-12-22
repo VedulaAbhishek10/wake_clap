@@ -29,7 +29,19 @@ from wake_clap.common import (EVENTS, FRESH_NEXT, IS_MAC, IS_WIN, PYTHON, RELAY_
                     RELAY_SOCK, RUN, applescript_str, log, script)
 
 HOME = os.path.expanduser("~")
-WORKDIR = os.environ.get("WAKE_CLAP_DIR", HOME)
+
+
+def _workdir():
+    if os.environ.get("WAKE_CLAP_DIR"):
+        return os.environ["WAKE_CLAP_DIR"]
+    from wake_clap import config
+    folder = config.load().get("folder")
+    if isinstance(folder, str) and os.path.isdir(os.path.expanduser(folder)):
+        return os.path.abspath(os.path.expanduser(folder))
+    return HOME
+
+
+WORKDIR = _workdir()
 
 
 def find_claude():

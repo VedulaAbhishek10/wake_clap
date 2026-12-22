@@ -54,3 +54,47 @@ def test_not_switches(said):
 
 def test_no_projects_configured():
     assert config.match_project("open the work project", {}) is None
+
+
+# ─── Settings from the file ──────────────────────────────────────────────────
+
+from wake_clap import clap_detector  # noqa: E402
+
+
+def opts(cfg, argv=()):
+    return clap_detector.parse_args(list(argv), cfg=cfg)
+
+
+def test_file_settings_become_defaults():
+    a = opts({"wake": "both", "silence": 1, "interrupt": True, "speak": False,
+              "music-seconds": 5, "projects": {"x": "/x"}})
+    assert (a.wake, a.silence, a.interrupt, a.speak, a.music_seconds) == \
+        ("both", 1.0, True, False, 5.0)
+
+
+def test_command_line_wins():
+    assert opts({"wake": "both", "silence": 1}, ["--wake", "word"]).wake == "word"
+    assert opts({"speak": False}).speak is False
+    assert opts({"interrupt": True}, []).interrupt is True
+
+
+def test_bad_settings_are_skipped_with_a_message(capsys):
+    a = opts({"wake": "clapping", "silence": "soon", "interrupt": "yes",
+              "nonsense": 1, "folder": "~/code", "action": ""})
+    assert (a.wake, a.silence, a.interrupt, a.action) == ("clap", 1.5, False, None)
+    out = capsys.readouterr().out
+    assert "'wake' must be one of" in out and "'silence' should be a float" in out
+    assert "'interrupt' should be true or false" in out and "unknown setting 'nonsense'" in out
+    assert "folder" not in out
+
+
+def test_template_is_valid_toml_and_complete():
+    import tomllib
+    text = clap_detector.config_template()
+    assert tomllib.loads(text) == {"projects": {}}       # all commented out
+    import re
+    uncommented = "\n".join(line[2:] for line in text.splitlines()
+                            if re.match(r"^# [a-z-]+ = ", line))
+    assert tomllib.loads(uncommented)                    # each setting parses
+    for key in ("wake", "stt", "silence", "speak", "interrupt", "music-seconds", "tray"):
+        assert f"# {key} = " in text

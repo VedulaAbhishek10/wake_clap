@@ -6,6 +6,7 @@
     wake-clap status               is it running, and what is it doing
     wake-clap install-service      start it at login (systemd, launchd, Startup)
     wake-clap uninstall-service    stop starting it at login
+    wake-clap config               edit the settings file (--path, --show)
     wake-clap doctor [--quiet]     check everything, with a fix for each problem
     wake-clap calibrate            print mic levels to tune clap detection
     wake-clap download-voice       get the Piper voice answers are read in
@@ -14,6 +15,7 @@
 
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -21,7 +23,7 @@ if __package__ in (None, ""):     # run as a file: make the package importable
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from wake_clap import __version__
-from wake_clap.common import DATA, IS_LINUX, IS_MAC, PYTHON, RUN, script
+from wake_clap.common import DATA, IS_LINUX, IS_MAC, IS_WIN, PYTHON, RUN, script
 
 SERVICE = "wake-clap"
 VOICE = os.environ.get("WAKE_CLAP_VOICE_NAME", "en_GB-alan-medium")
@@ -205,6 +207,50 @@ def status():
     return 0 if state != "stopped" else 3
 
 
+def _editor():
+    for var in ("VISUAL", "EDITOR"):
+        if os.environ.get(var):
+            return shlex.split(os.environ[var], posix=not IS_WIN)
+    if IS_WIN:
+        return ["notepad"]
+    if IS_MAC:
+        return ["open", "-W", "-t"]
+    for ed in ("nano", "vi"):
+        if shutil.which(ed):
+            return [ed]
+    return ["xdg-open"]
+
+
+def config_cmd(args):
+    from wake_clap import clap_detector, config
+    path = config.path()
+    if "--path" in args:
+        print(path)
+        return 0
+    if "--show" in args:
+        cfg = config.load()
+        opts = vars(clap_detector.parse_args([], cfg=cfg))
+        defaults = vars(clap_detector.parse_args([], cfg={}))
+        print(f"# {path}" + ("" if os.path.exists(path) else " (not created yet)"))
+        for k in sorted(opts):
+            if k in clap_detector.NOT_SETTINGS:
+                continue
+            mark = "" if opts[k] == defaults[k] else "   # from the config file"
+            print(f"{k.replace('_', '-')} = {opts[k]!r}{mark}")
+        for name, folder in sorted(config.projects(cfg).items()):
+            print(f'project "{name}" = {folder}')
+        return 0
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(clap_detector.config_template())
+        print(f"Created {path}")
+    subprocess.call([*_editor(), path])
+    clap_detector.parse_args([], cfg=config.load())      # logs any problems
+    print("Saved. Restart to use it: wake-clap stop && wake-clap start")
+    return 0
+
+
 def download_voice():
     folder = os.path.join(DATA, "voices")
     os.makedirs(folder, exist_ok=True)
@@ -245,6 +291,8 @@ def main(argv=None):
               "uninstall-service": uninstall_service, "download-voice": download_voice}
     if cmd in simple:
         return simple[cmd]()
+    if cmd == "config":
+        return config_cmd(rest)
     if cmd == "install-service":
         return install_service(rest[1:] if rest[:1] == ["--"] else rest)
     print(f"unknown command: {cmd}\n\n{__doc__.strip()}", file=sys.stderr)

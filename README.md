@@ -174,7 +174,7 @@ login (API key, Bedrock, ...), and other languages work too.
 .venv/bin/pip install faster-whisper     # ~100 MB, once
 ```
 
-Then reinstall the service with it: `wake-clap install-service -- --stt local`. The model
+Then set `stt = "local"` in the config file (`wake-clap config`) and restart. The model
 (`base.en`, ~150 MB) downloads on first use. Options: `--whisper-model
 small.en` (more accurate, slower), `--whisper-model small --language de`
 for other languages, `--whisper-device cuda` for an NVIDIA GPU (falls back to
@@ -196,8 +196,8 @@ Say "Hey Jarvis" instead of clapping, with
 (`--no-deps` because openWakeWord lists `tflite-runtime` on Linux, which has no
 builds for current Pythons; Wake Clap uses its ONNX models instead.)
 
-Then reinstall the service with `--wake both` (claps or the word) or `--wake
-word` (word only), e.g. `wake-clap install-service -- --wake both`. The models (~5 MB) download on first use. Each
+Then set `wake = "both"` (claps or the word) or `wake = "word"` (word only)
+in the config file (`wake-clap config`) and restart. The models (~5 MB) download on first use. Each
 detection is logged with its score: if it ever triggers by itself, raise
 `--wake-threshold` (default 0.5). `--wake-word` takes another openWakeWord
 model name or your own `.onnx`. Saying it while Claude talks cuts it short,
@@ -265,6 +265,33 @@ and your sign-in, the voice, the entrance song, the background service and the
 last errors in the log. Each line is a tick or a cross with a one-line fix.
 `--quiet` skips the mic and speaker.
 
+## Settings
+
+Every option below can live in a config file instead of on a command line:
+
+```bash
+wake-clap config            # opens it (created with every setting commented out)
+wake-clap config --show     # what's in effect, and what came from the file
+```
+
+It's `~/.config/wake-clap/config.toml` on Linux,
+`~/Library/Application Support/wake-clap/config.toml` on macOS and
+`%APPDATA%\wake-clap\config.toml` on Windows. Settings use the option names:
+
+```toml
+wake = "both"          # --wake both
+stt = "local"          # --stt local
+silence = 1.2          # --silence 1.2
+speak = false          # --no-speak
+folder = "~/code"      # where Claude opens
+
+[projects]
+"wake clap" = "~/code/wake_clap"
+```
+
+Restart after changing it (`wake-clap stop && wake-clap start`). Options given
+on the command line win over the file.
+
 ## Tuning
 
 Stop the service (`wake-clap stop`), then run:
@@ -274,8 +301,7 @@ Stop the service (`wake-clap stop`), then run:
 ```
 
 Clap a few times. It prints levels and `>>> DOUBLE CLAP detected` without
-launching anything. To keep options, pass them when installing the service,
-e.g. `wake-clap install-service -- --min-peak 0.06 --wake both`:
+launching anything. Put the values that work for you in the config file:
 
 | Option | Default | Change it if |
 |---|---|---|

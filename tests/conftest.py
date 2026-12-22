@@ -8,6 +8,8 @@ import tempfile
 # Never touch the live service's run folder (events, relay socket): point
 # common.RUN at a throwaway folder before any project module is imported.
 os.environ["WAKE_CLAP_RUN"] = tempfile.mkdtemp(prefix="wake-clap-test-")
+# ...and never read the user's real config file.
+os.environ["WAKE_CLAP_CONFIG"] = os.path.join(os.environ["WAKE_CLAP_RUN"], "config.toml")
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TESTS)
