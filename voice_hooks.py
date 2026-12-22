@@ -2,7 +2,8 @@
 """Claude Code hooks for hands-free voice sessions (set up by wake_claude.py).
 
     voice_hooks.py session-start   SessionStart      Claude is ready
-    voice_hooks.py prompt          UserPromptSubmit  a prompt was sent
+    voice_hooks.py prompt          UserPromptSubmit  a prompt was sent (and asks
+                                                     Claude to end with a 🔊 line)
     voice_hooks.py stop            Stop              Claude finished its turn (saves
                                                      its answer to read aloud)
     voice_hooks.py interrupt       Interrupt         you pressed Esc
@@ -42,6 +43,16 @@ GOODBYE = (r"(good ?bye|bye( bye)?|bye for now|see you( later| soon| around)?|se
 NAMES = (r"( (claude|jarvis|buddy|man|mate|then|now|for now|thanks|thank you|"
          r"have a (nice|good|great) (day|night|one|evening)))*")
 BYE_END = re.compile(rf"(^|\b){GOODBYE}{NAMES}$")
+
+
+# Added to every prompt: the 🔊 line is what speak.py reads aloud.
+SPOKEN = (
+    "The user is talking to you by voice; your reply is shown on screen and only "
+    "its last line is read aloud. End every reply with one line that starts with "
+    "\"🔊 \" and says the gist in one or two short, natural spoken sentences: no "
+    "code, file paths, markdown or lists. If you are asking the user something, "
+    "that line must ask it, with the choices (e.g. \"Option 1 keeps the old API, "
+    "option 2 removes it. Which one?\").")
 
 
 def is_goodbye(said):
@@ -115,6 +126,8 @@ def main():
             with open(APPROVED, "w") as f:
                 f.write(pending)
         event("submitted")
+        out({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                    "additionalContext": SPOKEN}})
 
     elif kind == "stop":
         os.makedirs(RUN, exist_ok=True)

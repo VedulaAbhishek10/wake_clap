@@ -85,8 +85,10 @@ def test_session_start_says_ready(hooks):
     assert hooks.take_events() == ["ready"]
 
 
-def test_prompt_is_submitted(hooks):
-    assert hooks("prompt", {"prompt": "run the tests"}) is None
+def test_prompt_is_submitted_and_asks_for_a_spoken_line(hooks):
+    out = hooks("prompt", {"prompt": "run the tests"})["hookSpecificOutput"]
+    assert out["hookEventName"] == "UserPromptSubmit"
+    assert "🔊" in out["additionalContext"]
     assert hooks.take_events() == ["submitted"]
 
 

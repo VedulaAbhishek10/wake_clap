@@ -41,15 +41,18 @@ conversation** (`/clear` in the open window, or a new window without
    speech is cut off and the mic goes off until the next double clap.
 5. `speak.py` uses [Piper](https://github.com/OHF-Voice/piper1-gpl), a local
    neural voice (`voices/en_GB-alan-medium`), so nothing is sent anywhere.
-   Code blocks and tables aren't read out ("the code is on screen"), and
-   long answers stop after ~1200 characters ("the rest is on screen").
+   Claude is asked to end each reply with a line starting with 🔊 that sums
+   it up in a sentence or two; only that line is read aloud, the full answer
+   stays on screen. If a reply has no 🔊 line, the whole answer is read, minus
+   code blocks and tables ("the code is on screen"), stopping after ~1200
+   characters ("the rest is on screen").
 
 ### Hooks (`voice_hooks.py`)
 
 | Hook | What it does |
 |---|---|
 | `SessionStart` | tells the listener Claude is ready |
-| `UserPromptSubmit` | tells it a prompt went in; blocks goodbye phrases and ends the chat; records a spoken "yes" to a permission question |
+| `UserPromptSubmit` | tells it a prompt went in; asks Claude for the 🔊 summary line; blocks goodbye phrases and ends the chat; records a spoken "yes" to a permission question |
 | `Stop` | Claude's turn is over: saves its answer to read aloud, then listen again |
 | `Interrupt` | you pressed Esc: pause |
 | `SessionEnd` | Claude was closed: stop reading aloud and turn the mic off (not on `/clear`) |

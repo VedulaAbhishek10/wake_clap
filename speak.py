@@ -4,9 +4,10 @@
     speak.py FILE        speak the text in FILE (Claude's answer)
     speak.py -t "text"   speak the given text
 
-Markdown is turned into something sensible to hear: code blocks and tables
-aren't read out (they're on screen), links read as their text, and long
-answers are cut short with "the rest is on screen".
+If the answer ends with a "🔊 ..." line (voice_hooks.py asks Claude for one),
+only that line is read. Otherwise markdown is turned into something sensible
+to hear: code blocks and tables aren't read out (they're on screen), links
+read as their text, and long answers are cut short with "the rest is on screen".
 
 Runs with the project's .venv python (piper-tts is installed there).
 """
@@ -24,6 +25,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 VOICE = os.environ.get("WAKE_CLAP_VOICE",
                        os.path.join(HERE, "voices", "en_GB-alan-medium.onnx"))
 MAX_CHARS = int(os.environ.get("WAKE_CLAP_SPEAK_MAX", "1200"))
+
+
+SPOKEN_LINE = re.compile(r"^[ \t>*_]*🔊\uFE0F?[ \t*_:]*(.*)$", re.M)
+
+
+def spoken_part(md):
+    """The text of the last "🔊 ..." line (and the rest of its paragraph), or
+    None if the answer has none."""
+    found = None
+    for found in SPOKEN_LINE.finditer(md):
+        pass
+    if not found:
+        return None
+    rest = md[found.end():].split("\n\n", 1)[0]
+    text = re.sub(r"\*\*|__|(?<!\w)[*_]|[*_](?!\w)", "", found.group(1) + " " + rest)
+    return text.strip() or None
 
 
 def for_speech(md):
@@ -67,7 +84,7 @@ def for_speech(md):
 
 
 def speak(text):
-    text = for_speech(text)
+    text = for_speech(spoken_part(text) or text)
     if not text:
         return
     try:

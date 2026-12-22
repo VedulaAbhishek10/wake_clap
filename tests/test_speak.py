@@ -89,3 +89,41 @@ def test_long_answer_without_sentences_is_cut_hard(monkeypatch):
     out = said("word " * 100)
     assert out.endswith(" The rest is on screen.")
     assert len(out) <= 50 + len(" The rest is on screen.")
+
+
+# ─── The 🔊 line (voice_hooks.py asks Claude to end with one) ────────────────
+
+def spoken(md):
+    return speak.for_speech(speak.spoken_part(md) or md)
+
+
+def test_only_the_spoken_line_is_read():
+    md = ("I changed three files:\n\n- `a.py`\n- `b.py`\n\n```diff\n+x\n```\n\n"
+          "🔊 I fixed the crash and all twelve tests pass.")
+    assert spoken(md) == "I fixed the crash and all twelve tests pass."
+
+
+def test_spoken_line_with_formatting():
+    assert spoken("Text\n\n> 🔊 **Two options.** One or two?") == "Two options. One or two?"
+    assert spoken("**🔊 Summary:** all good") == "Summary: all good."
+    assert spoken("🔊: done") == "done."
+    assert spoken("🔊\ufe0f done") == "done."
+
+
+def test_spoken_line_keeps_snake_case():
+    assert spoken("🔊 I renamed load_wav.") == "I renamed load_wav."
+
+
+def test_last_spoken_line_wins_and_takes_its_paragraph():
+    md = "🔊 first\n\nmiddle\n\n🔊 Option 1 keeps it,\noption 2 removes it. Which?\n\nPS"
+    assert spoken(md) == "Option 1 keeps it, option 2 removes it. Which?"
+
+
+def test_no_spoken_line_falls_back_to_the_whole_answer():
+    assert speak.spoken_part("Just text.") is None
+    assert speak.spoken_part("🔊   ") is None
+    assert spoken("## Done\nAll good") == "Done. All good."
+
+
+def test_speaker_emoji_mid_line_is_not_a_marker():
+    assert speak.spoken_part("Turn the 🔊 volume up") is None
