@@ -29,6 +29,9 @@ what happens to what it hears, and what leaves your machine.
   to keep audio on your machine.
 - **Downloads on first use**: the Piper voice, the Whisper model (Hugging
   Face) and the wake word models (GitHub). Nothing about you is sent.
+- **Morning briefing**, only if you set it up: the place name goes to
+  wttr.in for the weather, and a calendar URL is fetched. Repos are checked
+  locally with `git status`.
 - **The entrance music** comes from Spotify, YouTube or your browser, unless
   you keep a local copy (`wake-clap download-music`) or turn it off
   (`music = false`).

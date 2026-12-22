@@ -309,6 +309,7 @@ class VoiceDriver:
         self.vad = None
         self.heard = None        # (text,) when transcription finished, or an error
         self.switch_to = None    # (name, folder) while switching projects
+        self.briefing = None     # {"text", "done"} on the first clap of the day
         if self.local:
             self._setup_local()
 
@@ -397,8 +398,47 @@ class VoiceDriver:
         self._launch()
         if self.a.music or self.a.greeting:
             self.entrance.start()
+        self._prepare_briefing(now)
         self.deadline = now + self.START_TIMEOUT
         self._set("starting", "opening Claude")
+
+    BRIEFING_WAIT = 6.0  # longest to wait for the briefing (network) before listening
+
+    def _prepare_briefing(self, now):
+        """First clap of the day: put the morning briefing together while
+        Claude opens (calendar and weather can take a moment)."""
+        from wake_clap import briefing, config
+        cfg = config.load().get("briefing")
+        if not cfg or not self.a.speak or not briefing.due():
+            return
+        self.briefing = {"text": None, "done": False, "until": now + self.START_TIMEOUT}
+
+        def work(state=self.briefing):
+            try:
+                state["text"] = briefing.build(cfg)
+            except Exception as e:                 # noqa: BLE001 - never block the voice loop
+                log(f"briefing failed: {e}")
+            state["done"] = True
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _briefing_now(self, now):
+        """Speak the briefing if it's ready. True while it holds up listening."""
+        b = self.briefing
+        if b is None:
+            return False
+        if not b["done"] and now < self.listen_at + self.BRIEFING_WAIT:
+            return True                            # still fetching: wait a little
+        self.briefing = None
+        if not b["text"]:
+            return False
+        from wake_clap import briefing
+        briefing.mark_done()
+        log("morning briefing")
+        self.voice_proc = start_speaking("-t", b["text"])
+        self.speak_start, self.barge = now, 0.0
+        self._set("speaking", "morning briefing")
+        return True
 
     def _launch(self, folder=None):
         if self.a.action:
@@ -446,7 +486,11 @@ class VoiceDriver:
             if self.entrance.busy(now):
                 return
             self.entrance.stop()
-            self._listen_soon(now, self.CHIME_GAP)
+            if not self._briefing_now(now):
+                self._listen_soon(now, self.CHIME_GAP)
+
+        elif self.state == "listen" and now >= self.listen_at and self.briefing is not None:
+            self._briefing_now(now)                # no entrance: briefing first
 
         elif self.state == "listen" and now >= self.listen_at:
             if self.local:

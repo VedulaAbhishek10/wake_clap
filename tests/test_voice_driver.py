@@ -702,3 +702,49 @@ def test_switch_gives_up_waiting_for_a_stuck_claude(w):
     w.event("switch")
     w.run(d, VoiceDriver.SWITCH_TIMEOUT + 0.5)
     assert d.state == "starting"          # opened the new one anyway
+
+
+# ─── Morning briefing ────────────────────────────────────────────────────────
+
+def with_briefing(monkeypatch, text="Good morning. Two meetings.", due=True):
+    from wake_clap import briefing, config
+    done = []
+    monkeypatch.setattr(config, "load", lambda *a: {"briefing": {"weather": "x"}})
+    monkeypatch.setattr(briefing, "due", lambda *a: due)
+    monkeypatch.setattr(briefing, "build", lambda cfg: text)
+    monkeypatch.setattr(briefing, "mark_done", lambda *a: done.append(1))
+    return done
+
+
+def test_briefing_after_the_entrance(w, monkeypatch):
+    done = with_briefing(monkeypatch)
+    d = w.driver(entrance=FakeEntrance(seconds=3))
+    w.clap(d)
+    w.alive = True
+    w.event("ready")
+    w.run(d, 4)
+    assert d.state == "speaking" and done
+    assert cues(w) == ["Good morning. Two meetings."]
+    w.spoken[-1][1].done = True
+    w.run(d, VoiceDriver.CHIME_GAP + 0.4)
+    assert d.state == "recording"
+
+
+def test_briefing_without_an_entrance(w, monkeypatch):
+    with_briefing(monkeypatch)
+    d = w.driver("--no-music", "--no-greeting")
+    open_claude(w, d)
+    w.run(d, VoiceDriver.SETTLE + 0.1)
+    assert d.state == "speaking"
+
+
+def test_no_briefing_when_done_today_or_nothing_to_say(w, monkeypatch):
+    for kw in ({"due": False}, {"text": None}):
+        with_briefing(monkeypatch, **kw)
+        d = w.driver(entrance=FakeEntrance(seconds=1))
+        w.alive = False
+        w.clap(d)
+        w.alive = True
+        w.event("ready")
+        w.run(d, 2.5)
+        assert cues(w) == []

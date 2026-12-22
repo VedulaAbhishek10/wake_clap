@@ -147,3 +147,25 @@ Stock GNOME doesn't: install the *AppIndicator and KStatusNotifierItem
 Support* extension (`gnome-shell-extension-appindicator`) and PyGObject in the
 venv. Without a tray everything else works as before.
 
+
+## Morning briefing
+
+On the first clap of the day, after the entrance, Wake Clap tells you about
+your day before it listens: "Good morning. You have 2 meetings today:
+standup at 9:30 AM and design review at 2 PM. Weather in London: light rain,
+7 degrees. 3 repos have uncommitted changes: wake clap, api and notes."
+
+It's off until you add a `[briefing]` table to the config file (`wake-clap
+config`); each line is optional:
+
+```toml
+[briefing]
+calendar = "~/calendar.ics"   # an .ics file or URL (Google Calendar: Settings >
+                              # your calendar > "Secret address in iCal format")
+weather = "London"            # a place name for wttr.in
+repos = ["~/code"]            # folders to scan (two levels deep) for git repos
+```
+
+Try it any time with `python -m wake_clap.briefing`. Recurring calendar
+events count only on their first date, and times with a time zone are read
+as written.

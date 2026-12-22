@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Added
+- Morning briefing on the first clap of the day (`[briefing]`: calendar,
+  weather, repos with uncommitted changes).
 - `wake-clap` command: `run`, `start`, `stop`, `status`, `config`, `doctor`,
   `calibrate`, `install-service`, `uninstall-service`, `download-voice`,
   `download-music`; installable with pip / pipx (`pyproject.toml`).
