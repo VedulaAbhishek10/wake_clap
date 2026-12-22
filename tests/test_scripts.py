@@ -9,7 +9,7 @@ import pytest
 
 from conftest import ROOT
 
-SCRIPTS = ["clap_detector.py", "claude_relay.py", "entrance.py", "speak.py",
+SCRIPTS = ["clap_detector.py", "claude_relay.py", "doctor.py", "entrance.py", "speak.py",
            "voice_hooks.py", "wake_claude.py",
            "tests/clap_eval.py", "tests/record_clips.py"]
 

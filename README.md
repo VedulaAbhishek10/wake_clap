@@ -128,6 +128,17 @@ with no window): logs in `%TEMP%\wake-clap\wake-clap.log`; stop it in Task
 Manager (pythonw.exe) and delete the shortcut to disable. Claude runs in a
 console window through ConPTY (`pywinpty`).
 
+## When something doesn't work
+
+```bash
+.venv/bin/python doctor.py
+```
+
+It records a second from the mic, plays a short tone, and checks Claude Code
+and your sign-in, the voice, the entrance song, the background service and the
+last errors in the log. Each line is a tick or a cross with a one-line fix.
+`--quiet` skips the mic and speaker.
+
 ## Tuning
 
 Stop the service (`systemctl --user stop wake-clap`), then run:

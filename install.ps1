@@ -29,7 +29,10 @@ $VPy = Join-Path $Here ".venv\Scripts\python.exe"
 
 Write-Host "==> voice: $Voice"
 if (-not (Test-Path "voices\$Voice.onnx")) {
-    & $VPy -m piper.download_voices $Voice --data-dir voices
+    $Piper = "piper_tts"
+    & $VPy -c "import piper_tts" 2>$null
+    if ($LASTEXITCODE -ne 0) { $Piper = "piper" }
+    & $VPy -m "$Piper.download_voices" $Voice --data-dir voices
 }
 
 Write-Host "==> start at login"

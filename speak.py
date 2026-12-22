@@ -70,7 +70,10 @@ def speak(text):
     text = for_speech(text)
     if not text:
         return
-    from piper import PiperVoice
+    try:
+        from piper_tts import PiperVoice     # piper-tts 1.9+
+    except ImportError:
+        from piper import PiperVoice         # older piper-tts
     voice = PiperVoice.load(VOICE)
     rate = voice.config.sample_rate
     if shutil.which("pw-play"):

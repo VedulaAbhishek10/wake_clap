@@ -28,9 +28,10 @@ echo "==> Python packages (.venv)"
 
 echo "==> voice: $VOICE"
 [ -f "voices/$VOICE.onnx" ] ||
-    .venv/bin/python -m piper.download_voices "$VOICE" --data-dir voices
+    .venv/bin/python -m "$(.venv/bin/python -c 'import piper_tts' 2>/dev/null &&
+        echo piper_tts || echo piper).download_voices" "$VOICE" --data-dir voices
 
-chmod +x clap_detector.py wake_claude.py entrance.py
+chmod +x clap_detector.py wake_claude.py entrance.py doctor.py
 
 if [ "$OS" = Darwin ]; then
     echo "==> launchd agent"
