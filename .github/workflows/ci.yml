@@ -27,11 +27,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.12", "3.14"]
-        include:
-          # macOS runners are scarce (jobs were being dropped while queued):
-          # one Python version is enough there.
-          - os: macos-latest
-            python: "3.14"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -39,6 +34,25 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Tests (no mic or speaker needed)
+        run: python -m pytest -v
+
+  # macOS runners are scarce: queued jobs were dropped before a runner took
+  # them, turning branch runs red. So macOS runs on main and on manual runs
+  # (Actions tab > CI > Run workflow), with one Python version.
+  test-macos:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
       - name: Install
         run: |
           python -m pip install --upgrade pip

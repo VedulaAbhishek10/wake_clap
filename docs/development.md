@@ -8,7 +8,8 @@
 .venv/bin/ruff check .
 ```
 
-CI runs the same on Linux, macOS and Windows on every push.
+CI runs the same on Linux and Windows on every push, and on macOS on `main`
+and on manual runs (macOS runners are scarce).
 
 The clap tests replay labelled recordings (`tests/audio/`) through the
 detector and report how many double claps it caught and how often it fired
