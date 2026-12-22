@@ -162,3 +162,36 @@ def test_bad_json_is_ignored(hooks):
                        capture_output=True, text=True, env=env, timeout=20)
     assert p.returncode == 0
     assert hooks.take_events() == ["ready"]
+
+
+@pytest.mark.parametrize("tool,inp,cue", [
+    ("Read", {}, "Reading the code"),
+    ("Edit", {}, "Making changes"),
+    ("WebSearch", {}, "Searching the web"),
+    ("Bash", {"command": "python -m pytest -q"}, "Running the tests"),
+    ("Bash", {"command": "npm run test"}, "Running the tests"),
+    ("Bash", {"command": "cargo test --all"}, "Running the tests"),
+    ("Bash", {"command": "pip install -r requirements.txt"}, "Installing packages"),
+    ("Bash", {"command": "npm run build"}, "Building"),
+    ("Bash", {"command": "ruff check ."}, "Checking the code"),
+    ("Bash", {"command": "git status"}, "Using git"),
+    ("Bash", {"command": "ls -la"}, "Running a command"),
+    ("mcp__github__create_issue", {}, "Working on it"),
+    ("TodoWrite", {}, None),
+    ("AskUserQuestion", {}, None),
+    (None, {}, None),
+])
+def test_progress_cues(tool, inp, cue):
+    assert voice_hooks.progress_cue(tool, inp) == cue
+
+
+def test_tool_hook_reports_progress(hooks):
+    assert hooks("tool", {"tool_name": "Bash", "tool_input": {"command": "pytest"}}) is None
+    assert hooks.take_events() == ["progress"]
+    with open(os.path.join(hooks.run_dir, "progress.txt"), encoding="utf-8") as f:
+        assert f.read() == "Running the tests"
+
+
+def test_tool_hook_stays_quiet_for_bookkeeping(hooks):
+    hooks("tool", {"tool_name": "TodoWrite"})
+    assert hooks.take_events() == []

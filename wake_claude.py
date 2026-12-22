@@ -64,7 +64,7 @@ def write_settings():
             "Stop": hook("stop"),
             "SessionEnd": hook("end"),
             "Interrupt": hook("interrupt"),
-            "PreToolUse": hook("ask", "AskUserQuestion"),
+            "PreToolUse": hook("ask", "AskUserQuestion") + hook("tool"),
             "PermissionRequest": hook("permission"),
         },
     }

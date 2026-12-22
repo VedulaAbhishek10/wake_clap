@@ -9,6 +9,8 @@
     voice_hooks.py interrupt       Interrupt         you pressed Esc
     voice_hooks.py end             SessionEnd        Claude was closed: mic off
     voice_hooks.py ask             PreToolUse(AskUserQuestion)
+    voice_hooks.py tool            PreToolUse        what Claude is doing, for a
+                                                     short spoken progress cue
     voice_hooks.py permission      PermissionRequest
 
 Events for the clap listener are written as files in RUN/events (see common.py).
@@ -29,6 +31,7 @@ import sys
 
 from common import EVENTS, FRESH_NEXT, LAST_ANSWER, RUN
 
+PROGRESS = os.path.join(RUN, "progress.txt")
 PENDING = os.path.join(RUN, "permission-pending")
 APPROVED = os.path.join(RUN, "permission-approved")
 
@@ -53,6 +56,42 @@ SPOKEN = (
     "code, file paths, markdown or lists. If you are asking the user something, "
     "that line must ask it, with the choices (e.g. \"Option 1 keeps the old API, "
     "option 2 removes it. Which one?\").")
+
+
+BASH_CUES = [
+    (r"\b(pytest|unittest|tox|nox|jest|vitest|mocha|rspec|phpunit|ctest)\b|"
+     r"\b(npm|pnpm|yarn|bun|go|cargo|dotnet|mvn|gradle|make|mix)\s+(run\s+)?test",
+     "Running the tests"),
+    (r"\b(pip|pipx|uv|npm|pnpm|yarn|bun|cargo|gem|brew|apt|apt-get|dnf|winget)\s+"
+     r"(install|add|i|sync)\b", "Installing packages"),
+    (r"\b(make|cmake|ninja|tsc|webpack|vite)\b|"
+     r"\b(npm|pnpm|yarn|cargo|go|dotnet)\s+(run\s+)?build", "Building"),
+    (r"\b(ruff|flake8|pylint|mypy|eslint|prettier|black|clippy|rubocop)\b", "Checking the code"),
+    (r"^\s*git\b", "Using git"),
+    (r"\b(curl|wget|gh)\b", "Fetching something"),
+]
+TOOL_CUES = {
+    "Read": "Reading the code", "Grep": "Searching the code", "Glob": "Looking at the files",
+    "LS": "Looking at the files", "Edit": "Making changes", "MultiEdit": "Making changes",
+    "Write": "Writing a file", "NotebookEdit": "Editing the notebook",
+    "WebFetch": "Reading a web page", "WebSearch": "Searching the web",
+    "Task": "Getting a helper on it", "Agent": "Getting a helper on it",
+}
+SILENT_TOOLS = {"AskUserQuestion", "TodoWrite", "TodoRead", "ExitPlanMode", "EnterPlanMode",
+                "ToolSearch", "Skill"}
+
+
+def progress_cue(tool, tool_input=None):
+    """A few words on what Claude is doing, to say aloud. None: say nothing."""
+    if not tool or tool in SILENT_TOOLS:
+        return None
+    if tool == "Bash":
+        cmd = str((tool_input or {}).get("command", ""))
+        for pattern, cue in BASH_CUES:
+            if re.search(pattern, cmd):
+                return cue
+        return "Running a command"
+    return TOOL_CUES.get(tool, "Working on it")
 
 
 def is_goodbye(said):
@@ -141,6 +180,13 @@ def main():
 
     elif kind == "interrupt":
         event("sleep")
+
+    elif kind == "tool":
+        cue = progress_cue(data.get("tool_name"), data.get("tool_input"))
+        if cue:
+            with open(PROGRESS, "w", encoding="utf-8") as f:
+                f.write(cue)
+            event("progress")
 
     elif kind == "ask":
         out({"hookSpecificOutput": {

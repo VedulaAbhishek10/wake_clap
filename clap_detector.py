@@ -24,8 +24,8 @@ from collections import deque
 import numpy as np
 
 import entrance
-from common import (EVENTS, FRESH_NEXT, HERE, IS_LINUX, IS_WIN, LAST_ANSWER, PYTHON,
-                    chime, kill, log, log_to_file_if_no_console, notify,
+from common import (EVENTS, FRESH_NEXT, HERE, IS_LINUX, IS_WIN, LAST_ANSWER, PYTHON, RUN,
+                    chime, kill, log, log_to_file_if_no_console, notify, play_file,
                     session_alive, spawn, type_keys)
 
 RATE = 16000     # pw-record; with sounddevice, the device's own rate is used
@@ -58,6 +58,9 @@ def parse_args(argv=None):
                    help="auto-send after this many seconds of silence (0 = off)")
     p.add_argument("--no-speak", dest="speak", action="store_false",
                    help="don't read Claude's answers aloud")
+    p.add_argument("--progress", choices=("speech", "tick", "off"), default="speech",
+                   help="while Claude works: say what it's doing now and then "
+                        "(default), a soft tick, or nothing")
     p.add_argument("--speech-level", type=float, default=0.0,
                    help="RMS level (0..1) that counts as talking; 0 = auto "
                         "(3x the room's background noise)")
@@ -66,6 +69,30 @@ def parse_args(argv=None):
 
 
 SPEAK = os.path.join(HERE, "speak.py")
+PROGRESS = os.path.join(RUN, "progress.txt")   # written by voice_hooks.py
+TICK = os.path.join(RUN, "tick.wav")
+
+
+def make_tick(path=TICK, rate=22050):
+    """A soft, short click for --progress tick."""
+    t = np.arange(int(0.025 * rate)) / rate
+    x = 0.12 * np.sin(2 * np.pi * 1800 * t) * np.exp(-t / 0.004)
+    import wave
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((x * 32767).astype(np.int16).tobytes())
+    return path
+
+
+def read_progress():
+    try:
+        with open(PROGRESS, encoding="utf-8") as f:
+            return f.read().strip()[:80]
+    except OSError:
+        return ""
 
 
 def start_speaking(*args):
@@ -112,6 +139,12 @@ class VoiceDriver:
     NO_SPEECH = 55.0     # Claude stops recording by itself after 60 s of silence
     START_TIMEOUT = 45.0 # give up if Claude doesn't start
     ENTER_AFTER = 2.5    # press Enter if Claude hasn't sent it by itself
+    CUE_AFTER = 8.0      # progress: nothing for quick answers
+    CUE_GAP = 25.0       # progress: at most one spoken cue this often
+    CUE_REPEAT = 60.0    # ... and the same words again only after this long
+    CUE_FRESH = 10.0     # don't say what Claude was doing a while ago
+    TICK_AFTER = 3.0     # progress tick: start after this long
+    TICK_EVERY = 2.0
 
     def __init__(self, args):
         self.a = args
@@ -126,6 +159,10 @@ class VoiceDriver:
         self.voice_proc = None   # text-to-speech process
         self.clear_enter_at = None
         self.entrance = entrance.from_args(args)
+        self.work_start = 0.0
+        self.cue = None          # (words, time) of the latest progress report
+        self.last_cue = (None, -1e9)
+        self.next_tick = 0.0
 
     @property
     def recording(self):
@@ -225,6 +262,9 @@ class VoiceDriver:
             self.speech, self.rec_start, self.last_voice = 0.0, now, now
             self._set("recording")
 
+        elif self.state == "working":
+            self._progress(now)
+
         elif self.state == "speaking":
             if self.voice_proc is None or self.voice_proc.poll() is not None:
                 self.voice_proc = None
@@ -253,13 +293,44 @@ class VoiceDriver:
                 self._set("off", "no speech; clap twice to talk again")
                 notify("Voice paused", "Clap twice to talk again.")
 
+    def _progress(self, now):
+        """Let you know Claude is still busy (--progress), without chatter."""
+        mode = getattr(self.a, "progress", "off")
+        if mode == "tick":
+            if now - self.work_start >= self.TICK_AFTER and now >= self.next_tick:
+                self.next_tick = now + self.TICK_EVERY
+                if not os.path.exists(TICK):
+                    make_tick()
+                play_file(TICK)
+            return
+        if mode != "speech" or not self.cue or not self.a.speak:
+            return
+        words, at = self.cue
+        if now - at > self.CUE_FRESH:
+            self.cue = None
+            return
+        last_words, last_at = self.last_cue
+        if (now - self.work_start < self.CUE_AFTER or now - last_at < self.CUE_GAP
+                or (words == last_words and now - last_at < self.CUE_REPEAT)
+                or (self.voice_proc is not None and self.voice_proc.poll() is None)):
+            return
+        self.voice_proc = start_speaking("-t", words)
+        self.last_cue, self.cue = (words, now), None
+
     def _on_event(self, ev, now):
         if ev == "ready" and self.state == "starting":
             self._listen_soon(now, self.SETTLE, with_chime=False)
         elif ev == "submitted" and self.state in ("listen", "recording", "sending", "speaking"):
             self._hush()
+            self.work_start, self.cue = now, None
+            self.next_tick = now + self.TICK_AFTER
             self._set("working", "prompt sent")
+        elif ev == "progress" and self.state == "working":
+            words = read_progress()
+            if words:
+                self.cue = (words, now)
         elif ev == "turn-done" and self.state == "working":
+            self._hush()                  # a progress cue still talking
             self.voice_proc = start_speaking(LAST_ANSWER) if self.a.speak else None
             if self.voice_proc:
                 self._set("speaking")

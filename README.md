@@ -56,6 +56,7 @@ conversation** (`/clear` in the open window, or a new window without
 | `Stop` | Claude's turn is over: saves its answer to read aloud, then listen again |
 | `Interrupt` | you pressed Esc: pause |
 | `SessionEnd` | Claude was closed: stop reading aloud and turn the mic off (not on `/clear`) |
+| `PreToolUse` (all tools) | tells the listener what Claude is doing, for the spoken progress cues |
 | `PreToolUse` (`AskUserQuestion`) | blocks the menu; Claude lists the options as 1., 2., 3. and you say "option 3" |
 | `PermissionRequest` | blocks the menu; Claude asks yes/no out loud. Say "yes" and that exact same call is allowed once |
 
@@ -164,6 +165,7 @@ and restart:
 | `--silence` | 1.5 | it sends mid-sentence (raise it) / waits too long (lower it); 0 turns auto-send off |
 | `--speech-level` | auto | it never sends (raise it) / sends while you talk (lower it); auto = 3x background noise |
 | `--no-speak` | off | you don't want answers read aloud |
+| `--progress` | speech | while Claude works it says what it's doing ("Running the tests"), at most every 25 s and not for quick answers; `tick` for a soft tick instead, `off` for silence |
 | `--action` | `wake_claude.py` | run something else |
 | `--no-music` / `--no-greeting` | on | you want a quiet start |
 | `--music-source` | auto | force `spotify`, `youtube`, `browser` or `file` |

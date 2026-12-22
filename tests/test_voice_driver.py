@@ -62,6 +62,11 @@ class World:
         m.setattr(clap_detector, "chime", self._chime)
         m.setattr(clap_detector, "notify", lambda t, b="": self.notes.append(t))
         m.setattr(clap_detector, "start_speaking", self._speak)
+        self.progress = str(tmp_path / "progress.txt")
+        self.ticks = []
+        m.setattr(clap_detector, "PROGRESS", self.progress)
+        m.setattr(clap_detector, "TICK", str(tmp_path / "tick.wav"))
+        m.setattr(clap_detector, "play_file", lambda p: self.ticks.append(World.now))
 
     def _type(self, data):
         if not self.alive:
@@ -351,3 +356,121 @@ def test_speech_threshold_follows_the_room(w, floor, rms, voice):
 def test_fixed_speech_level(w):
     d = w.driver("--speech-level", "0.02")
     assert not d._is_voice(0.019) and d._is_voice(0.021)
+
+
+# ─── Progress while Claude works ─────────────────────────────────────────────
+
+def working(w, *flags):
+    d = w.driver(*flags)
+    open_claude(w, d)
+    start_recording(w, d)
+    w.event("submitted")
+    w.run(d, 0.3)
+    assert d.state == "working"
+    w.spoken.clear()
+    return d
+
+
+def report(w, words):
+    with open(w.progress, "w", encoding="utf-8") as f:
+        f.write(words)
+    w.event("progress")
+
+
+def cues(w):
+    return [a[1] for a, _ in w.spoken if a[0] == "-t"]
+
+
+def test_quick_answers_get_no_cue(w):
+    d = working(w)
+    report(w, "Reading the code")
+    w.run(d, 3)
+    w.event("turn-done")
+    w.run(d, 0.3)
+    assert cues(w) == []
+
+
+def test_cue_after_a_while(w):
+    d = working(w)
+    w.run(d, 6)
+    report(w, "Running the tests")
+    w.run(d, 1.0)
+    assert cues(w) == []                  # under CUE_AFTER
+    w.run(d, 1.5)
+    assert cues(w) == ["Running the tests"]
+
+
+def test_cues_are_rate_limited(w):
+    d = working(w)
+    w.run(d, 8.5)
+    report(w, "Reading the code")
+    w.run(d, 0.5)
+    for _ in range(4):                    # lots of activity
+        w.spoken[-1][1].done = True
+        report(w, "Making changes")
+        w.run(d, 5)
+    assert cues(w) == ["Reading the code"]
+    report(w, "Making changes")
+    w.run(d, 6)                           # 26 s after the first cue
+    assert cues(w) == ["Reading the code", "Making changes"]
+
+
+def test_same_words_wait_longer(w):
+    d = working(w)
+    w.run(d, 8.5)
+    report(w, "Running a command")
+    w.run(d, 0.5)
+    w.spoken[-1][1].done = True
+    w.run(d, 26)
+    report(w, "Running a command")
+    w.run(d, 0.5)
+    assert cues(w) == ["Running a command"]
+
+
+def test_stale_reports_are_dropped(w):
+    d = working(w)
+    w.run(d, 8.5)
+    report(w, "Reading the code")
+    w.run(d, 0.5)
+    w.spoken[-1][1].done = True
+    report(w, "Making changes")           # held back by CUE_GAP...
+    w.run(d, 30)                          # ...and old news by the time it's allowed
+    assert cues(w) == ["Reading the code"]
+
+
+def test_answer_cuts_off_a_cue(w):
+    d = working(w)
+    w.run(d, 8.5)
+    report(w, "Running the tests")
+    w.run(d, 0.5)
+    (_, cue_proc), = w.spoken
+    w.event("turn-done")
+    w.run(d, 0.3)
+    assert cue_proc.done                  # hushed
+    assert d.state == "speaking" and w.spoken[-1][0][0].endswith("last-answer.txt")
+
+
+@pytest.mark.parametrize("flags", [["--progress", "off"], ["--no-speak"]])
+def test_progress_off_and_no_speak(w, flags):
+    d = working(w, *flags)
+    w.run(d, 8.5)
+    report(w, "Running the tests")
+    w.run(d, 1)
+    assert cues(w) == []
+
+
+def test_tick_mode(w):
+    d = working(w, "--progress", "tick")
+    report(w, "Running the tests")
+    w.run(d, 2.5)
+    assert w.ticks == []
+    w.run(d, 5)
+    assert len(w.ticks) == 3              # at ~3, 5 and 7 s
+    assert cues(w) == []
+
+
+def test_tick_sound_is_a_valid_wav(tmp_path):
+    import wave
+    path = clap_detector.make_tick(str(tmp_path / "t.wav"))
+    with wave.open(path) as f:
+        assert f.getnframes() > 0 and f.getsampwidth() == 2

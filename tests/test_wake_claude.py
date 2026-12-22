@@ -27,7 +27,9 @@ def test_settings_turn_on_voice_and_every_hook(run):
         "Stop": "stop", "SessionEnd": "end", "Interrupt": "interrupt",
         "PreToolUse": "ask", "PermissionRequest": "permission",
     }
-    assert s["hooks"]["PreToolUse"][0]["matcher"] == "AskUserQuestion"
+    ask, tool = s["hooks"]["PreToolUse"]
+    assert ask["matcher"] == "AskUserQuestion"
+    assert "matcher" not in tool and tool["hooks"][0]["command"].endswith(" tool")
 
 
 def test_hook_command_is_quoted_with_forward_slashes(run):

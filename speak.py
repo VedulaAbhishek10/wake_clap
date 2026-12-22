@@ -33,11 +33,10 @@ SPOKEN_LINE = re.compile(r"^[ \t>*_]*🔊\uFE0F?[ \t*_:]*(.*)$", re.M)
 def spoken_part(md):
     """The text of the last "🔊 ..." line (and the rest of its paragraph), or
     None if the answer has none."""
-    found = None
-    for found in SPOKEN_LINE.finditer(md):
-        pass
-    if not found:
+    matches = list(SPOKEN_LINE.finditer(md))
+    if not matches:
         return None
+    found = matches[-1]
     rest = md[found.end():].split("\n\n", 1)[0]
     text = re.sub(r"\*\*|__|(?<!\w)[*_]|[*_](?!\w)", "", found.group(1) + " " + rest)
     return text.strip() or None
