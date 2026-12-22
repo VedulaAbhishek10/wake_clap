@@ -153,6 +153,27 @@ the CPU if CUDA isn't set up). Try a recording with `stt.py file.wav`.
 
 On a laptop CPU, `base.en` writes down a 5-second sentence in under a second.
 
+## Wake word (`--wake`)
+
+Say "Hey Jarvis" instead of clapping, with
+[openWakeWord](https://github.com/dscripka/openWakeWord) on your machine:
+
+```bash
+.venv/bin/pip install --no-deps openwakeword==0.6.0
+.venv/bin/pip install scipy scikit-learn tqdm requests
+.venv/bin/python wakeword.py          # try it: prints each detection
+```
+
+(`--no-deps` because openWakeWord lists `tflite-runtime` on Linux, which has no
+builds for current Pythons; Wake Clap uses its ONNX models instead.)
+
+Then add `--wake both` (claps or the word) or `--wake word` (word only) to the
+service's `ExecStart=` line. The models (~5 MB) download on first use. Each
+detection is logged with its score: if it ever triggers by itself, raise
+`--wake-threshold` (default 0.5). `--wake-word` takes another openWakeWord
+model name or your own `.onnx`. Saying it while Claude talks cuts it short,
+like a double clap.
+
 ## Interrupt by talking
 
 Clapping twice always cuts Claude short. With `--interrupt`, talking over it
@@ -238,6 +259,7 @@ and restart:
 | `--speech-level` | auto | it never sends (raise it) / sends while you talk (lower it); auto = 3x background noise |
 | `--no-speak` | off | you don't want answers read aloud |
 | `--no-tray` | on | you don't want the tray icon |
+| `--wake` | clap | `word`: "Hey Jarvis" instead; `both`: either (see below) |
 | `--stt` | claude | `local`: transcribe on your machine with Whisper (see below) |
 | `--interrupt` | off | talking over Claude should stop it (headphones or echo cancellation: see below) |
 | `--progress` | speech | while Claude works it says what it's doing ("Running the tests"), at most every 25 s and not for quick answers; `tick` for a soft tick instead, `off` for silence |

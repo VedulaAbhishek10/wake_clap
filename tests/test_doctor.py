@@ -51,11 +51,11 @@ def test_a_broken_check_is_reported_not_fatal(monkeypatch):
         raise RuntimeError("kaboom")
     monkeypatch.setattr(doctor, "check_packages", boom)
     for name in ("check_claude", "check_voice", "check_song", "check_terminal",
-                 "check_tray", "check_service", "check_log"):
+                 "check_tray", "check_extras", "check_service", "check_log"):
         monkeypatch.setattr(doctor, name, lambda: Check("x", OK))
     results = list(doctor.run_checks(quiet=True))
     assert results[0].status == BAD and "kaboom" in results[0].detail
-    assert len(results) == 8
+    assert len(results) == 9
 
 
 def test_exit_code_counts_only_real_problems(monkeypatch, capsys):

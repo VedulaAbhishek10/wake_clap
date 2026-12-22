@@ -63,6 +63,13 @@ def parse_args(argv=None):
     p.add_argument("--progress", choices=("speech", "tick", "off"), default="speech",
                    help="while Claude works: say what it's doing now and then "
                         "(default), a soft tick, or nothing")
+    p.add_argument("--wake", choices=("clap", "word", "both"), default="clap",
+                   help="what starts a conversation: a double clap (default), the "
+                        "wake word, or either (wakeword.py: needs openwakeword)")
+    p.add_argument("--wake-word", default="hey_jarvis",
+                   help="openWakeWord model name or .onnx path (default hey_jarvis)")
+    p.add_argument("--wake-threshold", type=float, default=0.5,
+                   help="wake word score (0..1) needed; raise it if it triggers by itself")
     p.add_argument("--stt", choices=("claude", "local"), default="claude",
                    help="who turns speech into text: Claude Code's voice mode "
                         "(default; needs a claude.ai login) or a local Whisper "
@@ -638,6 +645,23 @@ class ClapDetector:
         return False
 
 
+def load_wake_word(args):
+    """The wake word detector, or None (clap only, or openWakeWord missing)."""
+    if args.wake == "clap":
+        return None
+    import wakeword
+    if not wakeword.available():
+        log("--wake needs openwakeword (see wakeword.py --help); using claps only")
+        args.wake = "clap"
+        return None
+    try:
+        return wakeword.WakeWord(args.wake_word, args.wake_threshold)
+    except Exception as e:              # noqa: BLE001 - no model, no network, ...
+        log(f"wake word unavailable ({e}); using claps only")
+        args.wake = "clap"
+        return None
+
+
 def main():
     log_to_file_if_no_console()
     args = parse_args()
@@ -645,6 +669,7 @@ def main():
         list_devices()
         return
     det = ClapDetector(args)
+    ww = load_wake_word(args)
     sender = None if args.calibrate else VoiceDriver(args)
     if sender:
         sender.paused = is_paused()
@@ -652,7 +677,10 @@ def main():
         if args.tray:
             spawn([PYTHON, os.path.join(HERE, "tray.py"), "--pid", str(os.getpid())])
     while True:
-        print("listening for double claps...", flush=True)
+        print({"clap": "listening for double claps...",
+               "word": f"listening for the wake word ({args.wake_word})...",
+               "both": f"listening for double claps and the wake word ({args.wake_word})..."}
+              [args.wake], flush=True)
         n = 0
         try:
             for frame in audio_frames(args.device):
@@ -665,16 +693,22 @@ def main():
                     if peak >= args.min_peak or n % 50 == 0:
                         print(f"rms={rms:.4f} peak={peak:.3f} noise={det.noise:.4f}"
                               f" ratio={rms / det.noise:5.1f}", flush=True)
-                fired = det.feed(frame, now)
+                fired = det.feed(frame, now) and args.wake != "word"
+                said = ww is not None and ww.feed(frame, len(frame) * 1000 // FRAME_MS, now)
+                if said:
+                    log(f"wake word (score {ww.last_score:.2f})")
+                fired = fired or said
                 if sender:
                     sender.feed(rms, now, frame)
                     if sender.recording:
                         fired = False    # don't re-trigger while you're dictating
                 if fired:
                     if args.calibrate:
-                        print(">>> DOUBLE CLAP detected", flush=True)
+                        print(">>> WAKE WORD" if said else ">>> DOUBLE CLAP detected",
+                              flush=True)
                     else:
-                        log("double clap")
+                        if not said:
+                            log("double clap")
                         sender.on_clap(now)
         except KeyboardInterrupt:
             if sender:

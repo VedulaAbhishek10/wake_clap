@@ -224,6 +224,19 @@ def check_tray():
     return Check("Tray icon", OK, "available")
 
 
+def check_extras():
+    """Optional: local speech-to-text and the wake word."""
+    import stt
+    import wakeword
+    have = [n for n, ok in (("local speech-to-text", stt.available()),
+                            ("wake word", wakeword.available())) if ok]
+    missing = [n for n in ("local speech-to-text", "wake word") if n not in have]
+    if not missing:
+        return Check("Extras", OK, "local speech-to-text and wake word installed")
+    return Check("Extras", NOTE, "not installed: " + ", ".join(missing),
+                 "optional; see the README (--stt local, --wake)")
+
+
 def _run(cmd, timeout=10):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -328,7 +341,7 @@ def show(check, mark):
 
 def run_checks(quiet=False, device=None):
     steps = [check_packages, check_claude, check_voice, check_song, check_terminal,
-             check_tray, check_service, check_log]
+             check_tray, check_extras, check_service, check_log]
     if not quiet:
         steps[1:1] = [lambda: check_mic(device), check_speaker]
     for step in steps:
