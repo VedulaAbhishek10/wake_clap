@@ -1,7 +1,13 @@
 """Shared test setup: import paths, and the clap score at the end of a run."""
 
 import os
+import shutil
 import sys
+import tempfile
+
+# Never touch the live service's run folder (events, relay socket): point
+# common.RUN at a throwaway folder before any project module is imported.
+os.environ["WAKE_CLAP_RUN"] = tempfile.mkdtemp(prefix="wake-clap-test-")
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TESTS)
@@ -13,6 +19,10 @@ import clap_eval  # noqa: E402
 
 # Filled in by test_clap_audio.py so the score is printed once, at the end.
 CLAP_RESULTS = []
+
+
+def pytest_sessionfinish():
+    shutil.rmtree(os.environ["WAKE_CLAP_RUN"], ignore_errors=True)
 
 
 def pytest_terminal_summary(terminalreporter):

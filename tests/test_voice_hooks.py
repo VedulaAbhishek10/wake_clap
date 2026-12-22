@@ -1,0 +1,162 @@
+"""voice_hooks.py: goodbye matching, and each hook as Claude Code runs it
+(JSON on stdin, a reply on stdout, event files for the clap listener)."""
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+import voice_hooks
+from conftest import ROOT
+
+HOOKS = os.path.join(ROOT, "voice_hooks.py")
+
+
+@pytest.mark.parametrize("said", [
+    "bye", "goodbye", "good bye claude", "okay thanks bye", "bye for now",
+    "see you later", "we'll see you later", "talk to you later", "good night jarvis",
+    "stop the chat", "end the conversation", "that's all for now", "i'm done",
+    "go to sleep", "bye then have a nice day", "pause listening",
+])
+def test_goodbyes(said):
+    assert voice_hooks.is_goodbye(voice_hooks.normalize(said))
+
+
+@pytest.mark.parametrize("said", [
+    "write a goodbye message for my team",
+    "add a bye function to the module",
+    "see you later is the name of the song in the readme can you fix the typo",
+    "why does the session end too early",
+    "stop the server and run the tests again then tell me what failed please",
+    "what's the time",
+    "",
+])
+def test_not_goodbyes(said):
+    assert not voice_hooks.is_goodbye(voice_hooks.normalize(said))
+
+
+def test_normalize():
+    assert voice_hooks.normalize("  OK, Bye!  ") == "ok bye"
+    assert voice_hooks.normalize("We'll  see you\nlater.") == "we'll see you later"
+
+
+@pytest.mark.parametrize("said,yes", [
+    ("yes", True), ("yeah go ahead", True), ("ok", True), ("go for it", True),
+    ("sure thing", True), ("allow it", True),
+    ("no", False), ("not yet", False), ("yesterday's build", False), ("okayish", False),
+])
+def test_yes_words(said, yes):
+    assert bool(voice_hooks.YES.match(said)) == yes
+
+
+class Hooks:
+    """Runs voice_hooks.py like Claude Code does, against a private run folder."""
+
+    def __init__(self, run):
+        self.run_dir = str(run)
+        self.events = os.path.join(self.run_dir, "events")
+
+    def __call__(self, kind, data=None):
+        env = {**os.environ, "WAKE_CLAP_RUN": self.run_dir}
+        p = subprocess.run([sys.executable, HOOKS, kind], input=json.dumps(data or {}),
+                           capture_output=True, text=True, env=env, timeout=20)
+        assert p.returncode == 0, p.stderr
+        return json.loads(p.stdout) if p.stdout.strip() else None
+
+    def take_events(self):
+        names = sorted(os.listdir(self.events)) if os.path.isdir(self.events) else []
+        for n in names:
+            os.remove(os.path.join(self.events, n))
+        return names
+
+    def exists(self, name):
+        return os.path.exists(os.path.join(self.run_dir, name))
+
+
+@pytest.fixture
+def hooks(tmp_path):
+    return Hooks(tmp_path)
+
+
+def test_session_start_says_ready(hooks):
+    assert hooks("session-start") is None
+    assert hooks.take_events() == ["ready"]
+
+
+def test_prompt_is_submitted(hooks):
+    assert hooks("prompt", {"prompt": "run the tests"}) is None
+    assert hooks.take_events() == ["submitted"]
+
+
+def test_goodbye_blocks_prompt_and_ends_chat(hooks):
+    reply = hooks("prompt", {"prompt": "Okay, thanks. Bye!"})
+    assert reply["decision"] == "block"
+    assert hooks.take_events() == ["bye"]
+    assert hooks.exists("fresh-next")
+
+
+def test_stop_saves_answer(hooks):
+    hooks("stop", {"last_assistant_message": "All 12 tests pass."})
+    assert hooks.take_events() == ["turn-done"]
+    with open(os.path.join(hooks.run_dir, "last-answer.txt"), encoding="utf-8") as f:
+        assert f.read() == "All 12 tests pass."
+
+
+def test_end_and_clear(hooks):
+    hooks("end", {"reason": "clear"})
+    assert hooks.take_events() == []          # /clear: keep the voice loop going
+    hooks("end", {"reason": "prompt_input_exit"})
+    assert hooks.take_events() == ["ended"]
+
+
+def test_interrupt_pauses(hooks):
+    hooks("interrupt")
+    assert hooks.take_events() == ["sleep"]
+
+
+def test_ask_user_question_is_denied_with_instructions(hooks):
+    out = hooks("ask", {"tool_name": "AskUserQuestion"})["hookSpecificOutput"]
+    assert out["permissionDecision"] == "deny"
+    assert "numbered list" in out["permissionDecisionReason"]
+
+
+RM = {"tool_name": "Bash", "tool_input": {"command": "rm -rf build"}}
+LS = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
+
+
+def decision(reply):
+    return reply["hookSpecificOutput"]["decision"]["behavior"]
+
+
+def test_permission_spoken_yes_allows_the_same_call_once(hooks):
+    assert decision(hooks("permission", RM)) == "deny"      # asks you out loud
+    hooks("prompt", {"prompt": "Yes, go ahead."})
+    assert decision(hooks("permission", RM)) == "allow"     # Claude retries: allowed
+    assert decision(hooks("permission", RM)) == "deny"      # but only once
+
+
+def test_permission_yes_does_not_allow_a_different_call(hooks):
+    hooks("permission", RM)
+    hooks("prompt", {"prompt": "yes"})
+    assert decision(hooks("permission", LS)) == "deny"
+
+
+def test_permission_anything_but_yes_is_a_no(hooks):
+    hooks("permission", RM)
+    hooks("prompt", {"prompt": "no, don't delete it"})
+    assert decision(hooks("permission", RM)) == "deny"
+
+
+def test_yes_without_a_pending_question_approves_nothing(hooks):
+    hooks("prompt", {"prompt": "yes"})
+    assert decision(hooks("permission", RM)) == "deny"
+
+
+def test_bad_json_is_ignored(hooks):
+    env = {**os.environ, "WAKE_CLAP_RUN": hooks.run_dir}
+    p = subprocess.run([sys.executable, HOOKS, "session-start"], input="not json",
+                       capture_output=True, text=True, env=env, timeout=20)
+    assert p.returncode == 0
+    assert hooks.take_events() == ["ready"]

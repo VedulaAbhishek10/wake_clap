@@ -29,6 +29,9 @@ MAX_CHARS = int(os.environ.get("WAKE_CLAP_SPEAK_MAX", "1200"))
 def for_speech(md):
     t = md.replace("\r", "")
     t = re.sub(r"```.*?(```|$)", "\n(The code is on screen.)\n", t, flags=re.S)
+    # Links first, so a line ending in one still gets its pause below.
+    t = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", t)       # images
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)        # links
     lines, in_table = [], False
     for line in t.split("\n"):
         s = line.strip()
@@ -48,12 +51,13 @@ def for_speech(md):
             s += "."                                      # pause at line ends
         lines.append(s)
     t = " ".join(l for l in lines if l)
-    t = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", t)       # images
-    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)        # links
     t = re.sub(r"https?://\S+", "a link", t)
     t = re.sub(r"`([^`]*)`", r"\1", t)                    # inline code
     t = re.sub(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1", r"\2", t)  # bold/italic
-    t = re.sub(r"(?<![\w.])(?:~|\.{1,2})?/(?:[\w.@-]+/)+([\w.@-]+)", r"\1", t)  # paths
+    # Paths read as their file name: /a/b.py, ~/x/y, ./z/w, src/app/main.py.
+    # A bare a/b (and/or, TCP/IP) is left alone.
+    t = re.sub(r"(?<![\w./])(?:(?:~|\.{1,2})?/(?:[\w.@-]+/)*|[A-Za-z_.][\w.@-]*/(?:[\w.@-]+/)+)"
+               r"([\w.@-]+)", r"\1", t)
     t = re.sub(r"\s+", " ", t).strip()
     if len(t) > MAX_CHARS:
         cut = t[:MAX_CHARS]
