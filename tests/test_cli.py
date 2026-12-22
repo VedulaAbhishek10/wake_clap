@@ -78,6 +78,5 @@ def test_voices_and_download_voice(monkeypatch, tmp_path, capsys):
     assert "en_GB-alan-medium  (in use)" in out and "en_US-ryan-high" in out
     calls = []
     monkeypatch.setattr(cli.subprocess, "call", lambda cmd: calls.append(cmd) or 0)
-    monkeypatch.setattr(cli.os.path, "exists", lambda p: False)
     cli.main(["download-voice", "en_US-ryan-high"])
     assert calls and calls[0][-3] == "en_US-ryan-high"

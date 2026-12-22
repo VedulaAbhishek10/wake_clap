@@ -134,7 +134,8 @@ def test_speaker_emoji_mid_line_is_not_a_marker():
 def test_voice_path():
     assert speak.voice_path("en_US-ryan-high") == \
         speak.os.path.join(speak.VOICES, "en_US-ryan-high.onnx")
-    assert speak.voice_path("~/v/x.onnx") == speak.os.path.expanduser("~/v/x.onnx")
+    home = speak.os.path.expanduser("~/v/x.onnx")
+    assert speak.voice_path("~/v/x.onnx") == speak.os.path.abspath(home)
 
 
 def test_chosen_voice(monkeypatch, tmp_path):
