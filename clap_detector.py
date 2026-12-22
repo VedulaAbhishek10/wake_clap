@@ -62,6 +62,9 @@ def parse_args(argv=None):
     p.add_argument("--progress", choices=("speech", "tick", "off"), default="speech",
                    help="while Claude works: say what it's doing now and then "
                         "(default), a soft tick, or nothing")
+    p.add_argument("--interrupt", action="store_true",
+                   help="talking while Claude speaks stops it (use headphones or an "
+                        "echo-cancelled mic, or it hears itself)")
     p.add_argument("--no-tray", dest="tray", action="store_false",
                    help="don't show the tray / menu bar icon")
     p.add_argument("--speech-level", type=float, default=0.0,
@@ -166,6 +169,8 @@ class VoiceDriver:
     CUE_REPEAT = 60.0    # ... and the same words again only after this long
     CUE_FRESH = 10.0     # don't say what Claude was doing a while ago
     TICK_AFTER = 3.0     # progress tick: start after this long
+    BARGE_GRACE = 0.6    # --interrupt: ignore the start of each answer
+    BARGE_SPEECH = 0.4   # ... then this much talking stops Claude's voice
     TICK_EVERY = 2.0
 
     def __init__(self, args):
@@ -186,6 +191,8 @@ class VoiceDriver:
         self.last_cue = (None, -1e9)
         self.next_tick = 0.0
         self.paused = False
+        self.speak_start = 0.0
+        self.barge = 0.0         # seconds of your voice while Claude speaks
 
     @property
     def recording(self):
@@ -310,6 +317,10 @@ class VoiceDriver:
             if self.voice_proc is None or self.voice_proc.poll() is not None:
                 self.voice_proc = None
                 self._listen_soon(now, self.CHIME_GAP)
+            elif self.a.interrupt and self._barged_in(voice, now):
+                log("you talked over the answer: stopping it")
+                self._hush()
+                self._listen_soon(now, self.CHIME_GAP)
 
         elif self.state == "sending":
             # Claude auto-submits 3+ words; shorter answers ("option 3") need Enter.
@@ -333,6 +344,16 @@ class VoiceDriver:
             elif now - self.rec_start >= self.NO_SPEECH:
                 self._set("off", "no speech; clap twice to talk again")
                 notify("Voice paused", "Clap twice to talk again.")
+
+    def _barged_in(self, voice, now):
+        """You've been talking for a moment while Claude speaks. Short sounds
+        (a cough, a word to someone else) fade out of the count."""
+        if now - self.speak_start < self.BARGE_GRACE:
+            self.barge = 0.0
+            return False
+        step = FRAME_MS / 1000
+        self.barge = self.barge + step if voice else max(0.0, self.barge - step / 2)
+        return self.barge >= self.BARGE_SPEECH
 
     def _progress(self, now):
         """Let you know Claude is still busy (--progress), without chatter."""
@@ -374,6 +395,7 @@ class VoiceDriver:
             self._hush()                  # a progress cue still talking
             self.voice_proc = start_speaking(LAST_ANSWER) if self.a.speak else None
             if self.voice_proc:
+                self.speak_start, self.barge = now, 0.0
                 self._set("speaking")
             else:
                 self._listen_soon(now, self.CHIME_GAP)

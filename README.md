@@ -132,6 +132,44 @@ with no window): logs in `%TEMP%\wake-clap\wake-clap.log`; stop it in Task
 Manager (pythonw.exe) and delete the shortcut to disable. Claude runs in a
 console window through ConPTY (`pywinpty`).
 
+## Interrupt by talking
+
+Clapping twice always cuts Claude short. With `--interrupt`, talking over it
+does too: after about half a second of your voice, it stops, chimes and
+listens. Short sounds (a cough, a word to someone else) don't count.
+
+The mic must not hear Claude's own voice, or it interrupts itself:
+
+- **Headphones:** works as is.
+- **Speakers on Linux:** use PipeWire's echo cancellation. Save this as
+  `~/.config/pipewire/pipewire.conf.d/echo-cancel.conf`, restart PipeWire
+  (`systemctl --user restart pipewire`), pick "Echo-cancelled speakers" as
+  the output in your sound settings, and run with
+  `--interrupt --device echo-cancel-source`:
+
+  ```
+  context.modules = [
+    { name = libpipewire-module-echo-cancel
+      args = {
+        library.name = aec/libspa-aec-webrtc
+        capture.props  = { node.name = "echo-cancel-capture" }
+        source.props   = { node.name = "echo-cancel-source"
+                           node.description = "Echo-cancelled mic" }
+        sink.props     = { node.name = "echo-cancel-sink"
+                           node.description = "Echo-cancelled speakers" }
+        playback.props = { node.name = "echo-cancel-playback" }
+      }
+    }
+  ]
+  ```
+
+- **Speakers on macOS and Windows:** there is no system-wide echo
+  cancellation to plug in; use headphones, or leave `--interrupt` off.
+
+Limits: echo cancellation reduces Claude's voice a lot but not always to
+nothing; loud speakers close to the mic can still trigger it. If it stops
+by itself, turn the volume down or raise `--speech-level`.
+
 ## Tray icon
 
 While the listener runs, a tray / menu bar icon shows what it's doing: grey
@@ -179,6 +217,7 @@ and restart:
 | `--speech-level` | auto | it never sends (raise it) / sends while you talk (lower it); auto = 3x background noise |
 | `--no-speak` | off | you don't want answers read aloud |
 | `--no-tray` | on | you don't want the tray icon |
+| `--interrupt` | off | talking over Claude should stop it (headphones or echo cancellation: see below) |
 | `--progress` | speech | while Claude works it says what it's doing ("Running the tests"), at most every 25 s and not for quick answers; `tick` for a soft tick instead, `off` for silence |
 | `--action` | `wake_claude.py` | run something else |
 | `--no-music` / `--no-greeting` | on | you want a quiet start |

@@ -514,3 +514,44 @@ def test_pause_stops_the_conversation_and_ignores_claps(w):
     assert not w.shown()["paused"]
     w.clap(d)
     assert d.state == "listen"
+
+
+# ─── Interrupt by speaking ───────────────────────────────────────────────────
+
+def speaking(w, *flags):
+    d = working(w, *flags)
+    w.event("turn-done")
+    w.run(d, 0.3)
+    assert d.state == "speaking"
+    return d, w.spoken[-1][1]
+
+
+def test_talking_over_the_answer_stops_it(w):
+    d, proc = speaking(w, "--interrupt")
+    w.run(d, 0.4, LOUD)                   # still inside the grace period
+    assert not proc.done
+    w.run(d, 0.6, LOUD)
+    assert proc.done
+    assert d.state == "listen"
+
+
+def test_interrupt_is_off_by_default(w):
+    d, proc = speaking(w)
+    w.run(d, 2, LOUD)
+    assert not proc.done and d.state == "speaking"
+
+
+def test_short_sounds_do_not_interrupt(w):
+    d, proc = speaking(w, "--interrupt")
+    for _ in range(5):                    # a cough now and then
+        w.run(d, 0.15, LOUD)
+        w.run(d, 0.6)
+    assert not proc.done and d.state == "speaking"
+
+
+def test_start_of_the_answer_is_ignored(w):
+    d = working(w, "--interrupt")
+    w.event("turn-done")
+    w.run(d, 0.25, LOUD)                  # Piper's first syllables / a click
+    w.run(d, 0.3)
+    assert d.state == "speaking"
