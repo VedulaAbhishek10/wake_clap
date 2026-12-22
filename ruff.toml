@@ -1,0 +1,5 @@
+line-length = 100
+
+[lint]
+# pyflakes, pycodestyle errors/warnings, bugbear (likely bugs)
+select = ["F", "E", "W", "B"]

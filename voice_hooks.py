@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code hooks for hands-free voice sessions (set up by wake_claude.sh).
+"""Claude Code hooks for hands-free voice sessions (set up by wake_claude.py).
 
     voice_hooks.py session-start   SessionStart      Claude is ready
     voice_hooks.py prompt          UserPromptSubmit  a prompt was sent
@@ -88,6 +88,9 @@ def remove(path):
 
 def main():
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
+    if kind in ("-h", "--help"):
+        print(__doc__.strip())
+        return
     os.makedirs(EVENTS, exist_ok=True)
     try:
         data = json.load(sys.stdin)

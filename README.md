@@ -1,5 +1,7 @@
 # Wake Clap
 
+[![CI](https://github.com/VedulaAbhishek10/wake_clap/actions/workflows/ci.yml/badge.svg)](https://github.com/VedulaAbhishek10/wake_clap/actions/workflows/ci.yml)
+
 Clap twice and Claude Code opens to AC/DC's "Back In Black", greets you
 with "Welcome back sir. Initializing all systems.", and starts listening.
 
@@ -164,7 +166,10 @@ Piper `.onnx` voice), `WAKE_CLAP_SPEAK_MAX` (characters to read, default 1200).
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
+.venv/bin/ruff check .
 ```
+
+CI runs the same on Linux, macOS and Windows on every push.
 
 The clap tests replay labelled recordings (`tests/audio/`) through the
 detector and report how many double claps it caught and how often it fired

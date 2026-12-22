@@ -46,6 +46,9 @@ def write_all(fd, data):
 
 
 def main():
+    if len(sys.argv) == 2 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     if sys.platform == "win32":

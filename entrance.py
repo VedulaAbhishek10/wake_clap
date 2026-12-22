@@ -363,7 +363,7 @@ def download():
         raise SystemExit("needs yt-dlp and ffmpeg")
     os.makedirs(os.path.dirname(LOCAL_SONG), exist_ok=True)
     base = os.path.splitext(LOCAL_SONG)[0]
-    for attempt in range(3):             # YouTube sometimes refuses (403)
+    for _attempt in range(3):             # YouTube sometimes refuses (403)
         r = subprocess.run([ytdlp, "-q", "--no-warnings", "-f", "bestaudio",
                             "--download-sections", f"*{START_AT}-{START_AT + CLIP_SECONDS}",
                             "-x", "--audio-format", "mp3", "--audio-quality", "2",

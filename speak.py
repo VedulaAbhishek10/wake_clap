@@ -50,7 +50,7 @@ def for_speech(md):
         if s and not re.search(r"[.!?:;,)]$", s):
             s += "."                                      # pause at line ends
         lines.append(s)
-    t = " ".join(l for l in lines if l)
+    t = " ".join(line for line in lines if line)
     t = re.sub(r"https?://\S+", "a link", t)
     t = re.sub(r"`([^`]*)`", r"\1", t)                    # inline code
     t = re.sub(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1", r"\2", t)  # bold/italic
@@ -97,6 +97,9 @@ def speak(text):
 
 
 def main():
+    if len(sys.argv) == 2 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return
     if len(sys.argv) >= 3 and sys.argv[1] == "-t":
         text = " ".join(sys.argv[2:])
     elif len(sys.argv) == 2:

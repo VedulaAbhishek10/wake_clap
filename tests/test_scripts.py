@@ -1,0 +1,25 @@
+"""Every script starts, imports cleanly on this platform, and answers --help
+without doing anything (no terminal opened, no sound, no mic)."""
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+from conftest import ROOT
+
+SCRIPTS = ["clap_detector.py", "claude_relay.py", "entrance.py", "speak.py",
+           "voice_hooks.py", "wake_claude.py",
+           "tests/clap_eval.py", "tests/record_clips.py"]
+
+
+@pytest.mark.parametrize("script", SCRIPTS)
+def test_help(script, tmp_path):
+    env = {**os.environ, "WAKE_CLAP_RUN": str(tmp_path / "run")}
+    p = subprocess.run([sys.executable, os.path.join(ROOT, script), "--help"],
+                       capture_output=True, text=True, env=env, timeout=60,
+                       stdin=subprocess.DEVNULL)
+    assert p.returncode == 0, p.stderr
+    assert len(p.stdout.strip()) > 40
+    assert not (tmp_path / "run").exists() or not os.listdir(tmp_path / "run")

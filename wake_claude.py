@@ -109,6 +109,9 @@ def open_terminal(cmd):
 
 
 def main():
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(__doc__.strip())
+        return
     os.makedirs(EVENTS, exist_ok=True)
     for name in os.listdir(EVENTS):
         os.remove(os.path.join(EVENTS, name))
