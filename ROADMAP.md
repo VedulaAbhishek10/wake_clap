@@ -155,7 +155,7 @@ The biggest technical step: stop depending on fake key presses.
 - **What:** `~/.config/wake-clap/config.toml` (or the platform equivalent)
   instead of long flags in service files. `wake-clap config` to edit.
 
-### 4.3 Docs and presentation ✅ (demo GIF still to record; version tag at release)
+### 4.3 Docs and presentation ✅ (demo GIF still to record; v0.1.0 tagged)
 - **What:** README with a demo GIF/video at the top, a quick start that fits
   on one screen, a troubleshooting page, and an architecture diagram.
 - Contributing guide, issue templates, changelog, version tags.

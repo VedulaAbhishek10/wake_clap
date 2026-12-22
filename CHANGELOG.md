@@ -5,7 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.1.0 (2026-12-23)
+
+First public release. Double clap (or say "Hey Jarvis") to open Claude Code
+in voice mode, talk to it, and hear the answers read aloud with Piper. Tested
+on Linux; macOS and Windows are supported and pass CI, but have had little
+real-world use yet.
+
 ### Added
+- Double clap to open Claude Code with voice dictation; answers read aloud
+  with Piper; goodbye phrases; permission prompts and questions answered by
+  voice; an entrance song.
 - Voice choice: `voice` in the config, `wake-clap voices`, `wake-clap
   download-voice NAME`, `speak.py --voice NAME`.
 - Entrance song choice (`[entrance]`): random from songs or folders, or a
@@ -29,20 +39,4 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `wake-clap doctor`: checks mic, speaker, Claude sign-in, voice, song, tray,
   service and recent log errors, each with a fix.
 - Tests: recorded-clip harness for clap detection, unit tests for the voice
-  loop, hooks, speech and launcher; CI on Linux, macOS and Windows.
-
-### Changed
-- Code moved into the `wake_clap` package; the installers call
-  `wake-clap install-service`. Old service files keep working.
-- Uses `piper_tts` (piper-tts's new module name), falling back to `piper`.
-
-### Fixed
-- Links at the end of a line no longer swallow the pause after them when
-  read aloud; relative paths are read as their file name.
-- `--help` no longer opens Claude (`wake_claude.py`) or waits for input.
-
-## 0.1.0
-
-First version: double clap to open Claude Code with voice dictation, answers
-read aloud with Piper, goodbye phrases, permission prompts and questions by
-voice, the "Back In Black" entrance; Linux, with macOS and Windows support.
+  loop, hooks, speech and launcher; CI on Linux, Windows and macOS.

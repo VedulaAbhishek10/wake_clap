@@ -49,7 +49,7 @@ says how to fix it.
 - **Morning briefing** on the first clap of the day: meetings, weather,
   repos with uncommitted changes.
 
-Details for each: [features](docs/features.md).
+Details for each: [features](https://github.com/VedulaAbhishek10/wake_clap/blob/main/docs/features.md).
 
 ## Everyday commands
 
@@ -64,17 +64,17 @@ From a clone they're in `.venv/bin/` (Windows: `.venv\Scripts\`).
 
 ## Documentation
 
-- [Features](docs/features.md): entrance, wake word, local speech-to-text,
+- [Features](https://github.com/VedulaAbhishek10/wake_clap/blob/main/docs/features.md): entrance, wake word, local speech-to-text,
   project switching, interrupting, tray icon
-- [Setup and settings](docs/setup.md): install details per platform, the
+- [Setup and settings](https://github.com/VedulaAbhishek10/wake_clap/blob/main/docs/setup.md): install details per platform, the
   config file, tuning clap detection, requirements
-- [How it works](docs/architecture.md): the pieces and how they talk
-- [Privacy and safety](docs/privacy.md): what stays on your machine, what
+- [How it works](https://github.com/VedulaAbhishek10/wake_clap/blob/main/docs/architecture.md): the pieces and how they talk
+- [Privacy and safety](https://github.com/VedulaAbhishek10/wake_clap/blob/main/docs/privacy.md): what stays on your machine, what
   doesn't, and how voice approvals work
-- [Troubleshooting](docs/troubleshooting.md)
-- [Development](docs/development.md) and [contributing](CONTRIBUTING.md)
+- [Troubleshooting](https://github.com/VedulaAbhishek10/wake_clap/blob/main/docs/troubleshooting.md)
+- [Development](https://github.com/VedulaAbhishek10/wake_clap/blob/main/docs/development.md) and [contributing](https://github.com/VedulaAbhishek10/wake_clap/blob/main/CONTRIBUTING.md)
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party parts and their licenses:
-[docs/licenses.md](docs/licenses.md).
+MIT, see [LICENSE](https://github.com/VedulaAbhishek10/wake_clap/blob/main/LICENSE). Third-party parts and their licenses:
+[docs/licenses.md](https://github.com/VedulaAbhishek10/wake_clap/blob/main/docs/licenses.md).
