@@ -32,7 +32,7 @@ RATE = 16000     # pw-record; with sounddevice, the device's own rate is used
 FRAME_MS = 10    # analysis frame
 
 
-def parse_args():
+def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Run a command on a double clap.")
     p.add_argument("--action", default=None,
                    help="command to run on a double clap (default: open Claude "
@@ -62,7 +62,7 @@ def parse_args():
                    help="RMS level (0..1) that counts as talking; 0 = auto "
                         "(3x the room's background noise)")
     entrance.add_args(p)
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
 SPEAK = os.path.join(HERE, "speak.py")

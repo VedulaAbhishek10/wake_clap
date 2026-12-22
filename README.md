@@ -159,6 +159,25 @@ Environment for `wake_claude.py`: `WAKE_CLAP_DIR` (folder Claude opens in,
 default your home), `CLAUDE_BIN`. For `speak.py`: `WAKE_CLAP_VOICE` (another
 Piper `.onnx` voice), `WAKE_CLAP_SPEAK_MAX` (characters to read, default 1200).
 
+## Tests
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
+
+The clap tests replay labelled recordings (`tests/audio/`) through the
+detector and report how many double claps it caught and how often it fired
+on something else (applause, speech, typing, music, a door slam...). To record
+the clips from your own microphone, stop the service and run
+`.venv/bin/python tests/record_clips.py`; it walks you through each one.
+
+To try other detector settings on the same clips before changing anything:
+
+```bash
+.venv/bin/python tests/clap_eval.py --ratio 6 --min-peak 0.06 -v
+```
+
 ## Requirements
 
 - Claude Code signed in with a claude.ai account (voice dictation needs it)
