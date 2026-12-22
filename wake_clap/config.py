@@ -59,6 +59,22 @@ def projects(cfg=None):
     return out
 
 
+def clap_patterns(cfg=None):
+    """[clap-patterns]: {claps: action}, for 3 to 6 claps (2 opens Claude)."""
+    cfg = load() if cfg is None else cfg
+    out = {}
+    for key, action in (cfg.get("clap-patterns") or {}).items():
+        try:
+            n = int(key)
+        except ValueError:
+            n = 0
+        if not 3 <= n <= 6 or not isinstance(action, str) or not action.strip():
+            log(f"config: clap-patterns: '{key}' should be 3 to 6 claps with an action")
+            continue
+        out[n] = action.strip()
+    return out
+
+
 SWITCH = re.compile(
     r"^(?:(?:ok(?:ay)?|hey|so|now|please|can you|could you|let'?s)\s+)*"
     r"(?:open|switch(?: over)? to|go to|change to|move to|work on|load|jump to)\s+"

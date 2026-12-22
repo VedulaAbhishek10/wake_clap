@@ -45,6 +45,7 @@ says how to fix it.
 - **Local speech-to-text** with Whisper: offline, any login, other languages.
 - **Interrupt by talking** (with headphones or echo cancellation).
 - **Tray icon** showing whether it's listening, thinking or speaking.
+- **Clap patterns**: three claps to pause the music, or anything you like.
 - **Morning briefing** on the first clap of the day: meetings, weather,
   repos with uncommitted changes.
 

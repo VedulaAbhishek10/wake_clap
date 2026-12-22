@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Added
+- Clap patterns (`[clap-patterns]`): 3 to 6 claps for music control, pausing
+  Wake Clap, or a command.
 - Morning briefing on the first clap of the day (`[briefing]`: calendar,
   weather, repos with uncommitted changes).
 - `wake-clap` command: `run`, `start`, `stop`, `status`, `config`, `doctor`,

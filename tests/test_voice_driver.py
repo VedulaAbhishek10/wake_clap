@@ -748,3 +748,18 @@ def test_no_briefing_when_done_today_or_nothing_to_say(w, monkeypatch):
         w.event("ready")
         w.run(d, 2.5)
         assert cues(w) == []
+
+
+def test_clap_pattern_actions(w, monkeypatch):
+    from wake_clap import media, tray
+    played = []
+    monkeypatch.setattr(media, "control", played.append)
+    monkeypatch.setattr(tray, "PAUSED", w.paused_file)
+    monkeypatch.setattr(tray, "RUN", os.path.dirname(w.paused_file))
+    d = w.driver()
+    d.on_pattern(3, "play-pause")
+    d.on_pattern(4, "pause")
+    d.on_pattern(5, "notify-send hello")
+    assert played == ["play-pause"]
+    assert os.path.exists(w.paused_file)
+    assert w.spawned[-1] == ["notify-send", "hello"]

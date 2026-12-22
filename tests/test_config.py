@@ -98,3 +98,10 @@ def test_template_is_valid_toml_and_complete():
     assert tomllib.loads(uncommented)                    # each setting parses
     for key in ("wake", "stt", "silence", "speak", "interrupt", "music-seconds", "tray"):
         assert f"# {key} = " in text
+
+
+def test_clap_patterns(capsys):
+    cfg = {"clap-patterns": {"3": "play-pause", "4": "notify-send hi", "2": "x",
+                             "9": "next", "five": "next", "5": ""}}
+    assert config.clap_patterns(cfg) == {3: "play-pause", 4: "notify-send hi"}
+    assert capsys.readouterr().out.count("clap-patterns") == 4

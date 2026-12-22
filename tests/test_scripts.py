@@ -10,8 +10,8 @@ import pytest
 from conftest import ROOT
 
 SCRIPTS = ["wake_clap/" + m + ".py" for m in (
-    "briefing", "cli", "clap_detector", "claude_relay", "doctor", "entrance", "speak", "stt", "tray",
-    "voice_hooks", "wake_claude", "wakeword")] + [
+    "briefing", "cli", "clap_detector", "claude_relay", "doctor", "entrance", "speak", "stt",
+    "tray", "voice_hooks", "wake_claude", "wakeword")] + [
     "clap_detector.py", "tests/clap_eval.py", "tests/record_clips.py"]
 
 

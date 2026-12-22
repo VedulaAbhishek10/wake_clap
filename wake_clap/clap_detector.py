@@ -585,6 +585,20 @@ class VoiceDriver:
         self.enter_at, self.entered = now + 0.3, False
         self._set("sending", "typed what you said")
 
+    def on_pattern(self, n, action):
+        """A clap pattern (e.g. three claps): music control, Pause, or a command."""
+        if self.recording:
+            return
+        log(f"{n} claps: {action}")
+        from wake_clap import media
+        if action in media.ACTIONS:
+            media.control(action)
+        elif action == "pause":
+            from wake_clap import tray
+            tray.set_paused(not is_paused())
+        else:
+            spawn(shlex.split(action, posix=not IS_WIN))
+
     def _barged_in(self, voice, now):
         """You've been talking for a moment while Claude speaks. Short sounds
         (a cough, a word to someone else) fade out of the count."""
@@ -755,10 +769,18 @@ class ClapDetector:
     Speech and music rise slowly and stay loud; a clap jumps up within one
     frame and is mostly gone ~60 ms later. Checking both the attack and the
     decay is what keeps talking, typing and music from triggering it.
+
+    feed() returns how many claps were heard in a row (0 for nothing). With
+    no clap patterns, a double clap counts at once (2). With patterns (e.g.
+    three claps to pause music), a burst counts once no clap has followed it
+    for max_gap: 2, 3, ... up to the longest pattern; longer is applause.
     """
 
-    def __init__(self, args):
+    def __init__(self, args, patterns=()):
         self.a = args
+        self.patterns = set(patterns)
+        self.burst = 0               # claps in the current burst (pattern mode)
+        self.burst_last = 0.0
         self.noise = 0.01            # running background RMS
         self.prev_rms = 0.0
         self.pending = None          # (time, peak_rms) of a candidate clap
@@ -767,11 +789,11 @@ class ClapDetector:
         self.refractory_until = 0.0
 
     def feed(self, samples, now):
-        """Process one frame. Returns True when a double clap completes."""
+        """Process one frame. Returns the clap count when one completes, else 0."""
         x = samples.astype(np.float32) / 32768.0
         rms = float(np.sqrt(np.mean(x * x)) + 1e-9)
         peak = float(np.max(np.abs(x)))
-        fired = False
+        fired = 0
 
         # Confirm a pending candidate once ~60 ms have passed: it must have decayed.
         if self.pending and now - self.pending[0] >= 0.06:
@@ -795,12 +817,32 @@ class ClapDetector:
             self.noise = 0.995 * self.noise + 0.005 * rms
         self.noise = max(self.noise, 0.002)
         self.prev_rms = rms
+        if self.patterns and not fired and self.burst and \
+                now - self.burst_last > self.a.max_gap and not self.pending:
+            fired = self._burst_over()
         return fired
 
+    def _burst_over(self):
+        n, self.burst = self.burst, 0
+        if n < 2 or n > max(self.patterns | {2}) or \
+                self.burst_last - self.last_trigger < self.a.cooldown:
+            return 0
+        if n != 2 and n not in self.patterns:
+            return 0
+        self.last_trigger = self.burst_last
+        return n
+
     def _on_clap(self, t):
+        if self.patterns:
+            gap = t - self.burst_last
+            if self.burst and gap < self.a.min_gap:
+                return 0                           # an echo of the last clap
+            self.burst = self.burst + 1 if self.burst and gap <= self.a.max_gap else 1
+            self.burst_last = t
+            return 0
         self.claps.append(t)
         if t - self.last_trigger < self.a.cooldown:
-            return False
+            return 0
         if len(self.claps) >= 2:
             gap = self.claps[-1] - self.claps[-2]
             # Exactly two: ignore if a third clap came right before (applause).
@@ -808,8 +850,8 @@ class ClapDetector:
             if self.a.min_gap <= gap <= self.a.max_gap and third_ok:
                 self.last_trigger = t
                 self.claps.clear()
-                return True
-        return False
+                return 2
+        return 0
 
 
 def load_wake_word(args):
@@ -835,7 +877,9 @@ def main(argv=None):
     if args.list_devices:
         list_devices()
         return
-    det = ClapDetector(args)
+    from wake_clap import config
+    patterns = config.clap_patterns()
+    det = ClapDetector(args, patterns)
     ww = load_wake_word(args)
     sender = None if args.calibrate else VoiceDriver(args)
     if sender:
@@ -860,7 +904,13 @@ def main(argv=None):
                     if peak >= args.min_peak or n % 50 == 0:
                         print(f"rms={rms:.4f} peak={peak:.3f} noise={det.noise:.4f}"
                               f" ratio={rms / det.noise:5.1f}", flush=True)
-                fired = det.feed(frame, now) and args.wake != "word"
+                claps = det.feed(frame, now) if args.wake != "word" else 0
+                fired = claps == 2
+                if claps > 2:
+                    if args.calibrate:
+                        print(f">>> {claps} CLAPS", flush=True)
+                    elif sender:
+                        sender.on_pattern(claps, patterns[claps])
                 said = ww is not None and ww.feed(frame, len(frame) * 1000 // FRAME_MS, now)
                 if said:
                     log(f"wake word (score {ww.last_score:.2f})")

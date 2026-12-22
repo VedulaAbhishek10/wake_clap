@@ -169,3 +169,21 @@ repos = ["~/code"]            # folders to scan (two levels deep) for git repos
 Try it any time with `python -m wake_clap.briefing`. Recurring calendar
 events count only on their first date, and times with a time zone are read
 as written.
+
+## Clap patterns
+
+Two claps open Claude. Give other counts a job in the config file:
+
+```toml
+[clap-patterns]
+3 = "play-pause"      # music: play-pause, next, previous
+4 = "pause"           # pause / resume Wake Clap itself (like the tray menu)
+5 = "notify-send hi"  # or any command
+```
+
+Patterns work for 3 to 6 claps; a longer burst is applause and does nothing.
+Music control uses `playerctl` (or any MPRIS player) on Linux, Spotify or
+Music on macOS, and the media keys on Windows.
+
+With patterns set, a double clap has to wait about a second to be sure no
+third clap is coming. Without them it fires at once, as before.

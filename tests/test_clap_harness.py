@@ -86,3 +86,45 @@ def test_summary_counts_misses_and_false_triggers():
     s = clap_eval.summary([a, b, c])
     assert (s["detected"], s["double_claps"], s["false_triggers"]) == (1, 2, 2)
     assert s["missed_clips"] == ["a.wav"] and s["false_clips"] == ["c.wav"]
+
+
+# ─── Clap patterns ───────────────────────────────────────────────────────────
+
+def counts(x, patterns):
+    from wake_clap import clap_detector
+    det = clap_detector.ClapDetector(clap_eval.detector_args(), patterns)
+    x16, out = to_int16(x), []
+    for i in range(len(x16) // 160):
+        n = det.feed(x16[i * 160:(i + 1) * 160], clap_eval.CLOCK_START + i / 100)
+        if n:
+            out.append((n, round(i / 100, 2)))
+    return out
+
+
+def claps_at(times, seconds=6):
+    x = room(seconds)
+    for k, t in enumerate(times):
+        add_clap(x, t, seed=k + 1)
+    return x
+
+
+def test_patterns_count_the_burst():
+    assert [n for n, _ in counts(claps_at([1.0, 1.35, 1.7]), {3: "play-pause"})] == [3]
+    assert [n for n, _ in counts(claps_at([1.0, 1.35]), {3: "play-pause"})] == [2]
+
+
+def test_double_waits_for_the_burst_to_end_only_with_patterns():
+    (_, t_plain), = counts(claps_at([1.0, 1.35]), set())
+    (_, t_pattern), = counts(claps_at([1.0, 1.35]), {3: "next"})
+    assert t_plain < 1.5 and t_pattern > 1.35 + 0.8
+
+
+def test_applause_and_unknown_counts_do_nothing():
+    applause = [1.0 + 0.25 * k for k in range(8)]
+    assert counts(claps_at(applause), {3: "play-pause"}) == []
+    assert counts(claps_at([1.0, 1.3, 1.6, 1.9]), {3: "play-pause"}) == []   # 4: not set
+
+
+def test_two_bursts_apart_both_count():
+    got = counts(claps_at([0.5, 0.85, 1.2, 5.0, 5.35], seconds=8), {3: "next"})
+    assert [n for n, _ in got] == [3, 2]
