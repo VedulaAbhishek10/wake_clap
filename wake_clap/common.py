@@ -19,6 +19,21 @@ IS_MAC = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
 
 
+def _safe_console():
+    """A Windows console (cp1252) can't print emoji and many names: replace
+    what it can't show instead of crashing on it."""
+    for stream in (sys.stdout, sys.stderr):
+        enc = (getattr(stream, "encoding", "") or "").lower().replace("-", "")
+        if stream is not None and enc != "utf8":
+            try:
+                stream.reconfigure(errors="replace")
+            except (AttributeError, ValueError):
+                pass
+
+
+_safe_console()
+
+
 def _data_dir():
     """Where the voice and the entrance song live. A git checkout that already
     has voices/ or music/ keeps using them; an installed package uses the

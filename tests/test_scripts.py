@@ -17,7 +17,8 @@ SCRIPTS = ["wake_clap/" + m + ".py" for m in (
 
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_help(script, tmp_path):
-    env = {**os.environ, "WAKE_CLAP_RUN": str(tmp_path / "run")}
+    # cp1252: what a Windows console uses when piped. Help must still print.
+    env = {**os.environ, "WAKE_CLAP_RUN": str(tmp_path / "run"), "PYTHONIOENCODING": "cp1252"}
     p = subprocess.run([sys.executable, os.path.join(ROOT, script), "--help"],
                        capture_output=True, text=True, env=env, timeout=60,
                        stdin=subprocess.DEVNULL)
