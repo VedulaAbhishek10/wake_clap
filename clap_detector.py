@@ -12,6 +12,7 @@ Usage:
 """
 
 import argparse
+import json
 import os
 import queue
 import shlex
@@ -61,6 +62,8 @@ def parse_args(argv=None):
     p.add_argument("--progress", choices=("speech", "tick", "off"), default="speech",
                    help="while Claude works: say what it's doing now and then "
                         "(default), a soft tick, or nothing")
+    p.add_argument("--no-tray", dest="tray", action="store_false",
+                   help="don't show the tray / menu bar icon")
     p.add_argument("--speech-level", type=float, default=0.0,
                    help="RMS level (0..1) that counts as talking; 0 = auto "
                         "(3x the room's background noise)")
@@ -71,6 +74,25 @@ def parse_args(argv=None):
 SPEAK = os.path.join(HERE, "speak.py")
 PROGRESS = os.path.join(RUN, "progress.txt")   # written by voice_hooks.py
 TICK = os.path.join(RUN, "tick.wav")
+STATE = os.path.join(RUN, "state.json")       # what the voice loop is doing (tray.py)
+PAUSED = os.path.join(RUN, "paused")          # tray "Pause": ignore claps until removed
+
+
+def write_state(state, paused=False):
+    """Atomically record the voice loop's state for tray.py and doctor."""
+    try:
+        os.makedirs(RUN, exist_ok=True)
+        tmp = f"{STATE}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"state": state, "paused": paused, "pid": os.getpid(),
+                       "since": time.time()}, f)
+        os.replace(tmp, STATE)
+    except OSError:
+        pass
+
+
+def is_paused():
+    return os.path.exists(PAUSED)
 
 
 def make_tick(path=TICK, rate=22050):
@@ -163,6 +185,7 @@ class VoiceDriver:
         self.cue = None          # (words, time) of the latest progress report
         self.last_cue = (None, -1e9)
         self.next_tick = 0.0
+        self.paused = False
 
     @property
     def recording(self):
@@ -178,7 +201,22 @@ class VoiceDriver:
     def _set(self, state, why=""):
         if state != self.state:
             log(f"{self.state} -> {state}" + (f" ({why})" if why else ""))
+            write_state(state, self.paused)
         self.state = state
+
+    def _check_pause(self):
+        """The tray's Pause: stop any conversation and ignore claps."""
+        paused = is_paused()
+        if paused == self.paused:
+            return
+        self.paused = paused
+        if paused:
+            self._hush()
+            self.entrance.stop()
+            self.clear_enter_at = None
+            self._set("off", "paused")
+        log("paused: claps ignored" if paused else "resumed: listening for claps")
+        write_state(self.state, paused)
 
     def _listen_soon(self, now, delay, with_chime=True):
         if with_chime:
@@ -202,6 +240,8 @@ class VoiceDriver:
         While Claude is talking, a double clap cuts it short."""
         if self.recording or self.state == "starting" or self.entrance.busy(now):
             return       # dictating, or Claude is opening (the music has drums)
+        if self.paused:
+            return
         self._hush()
         if session_alive():
             take_events()
@@ -230,6 +270,7 @@ class VoiceDriver:
 
         if now >= self.next_poll:
             self.next_poll = now + self.POLL
+            self._check_pause()
             for ev in take_events():
                 self._on_event(ev, now)
             # Claude closed (window shut, /exit, Ctrl+C): stop talking and listening.
@@ -491,6 +532,11 @@ def main():
         return
     det = ClapDetector(args)
     sender = None if args.calibrate else VoiceDriver(args)
+    if sender:
+        sender.paused = is_paused()
+        write_state("off", sender.paused)
+        if args.tray:
+            spawn([PYTHON, os.path.join(HERE, "tray.py"), "--pid", str(os.getpid())])
     while True:
         print("listening for double claps...", flush=True)
         n = 0

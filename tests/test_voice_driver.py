@@ -67,6 +67,15 @@ class World:
         m.setattr(clap_detector, "PROGRESS", self.progress)
         m.setattr(clap_detector, "TICK", str(tmp_path / "tick.wav"))
         m.setattr(clap_detector, "play_file", lambda p: self.ticks.append(World.now))
+        self.state_file = str(tmp_path / "state.json")
+        self.paused_file = str(tmp_path / "paused")
+        m.setattr(clap_detector, "STATE", self.state_file)
+        m.setattr(clap_detector, "PAUSED", self.paused_file)
+
+    def shown(self):
+        import json
+        with open(self.state_file, encoding="utf-8") as f:
+            return json.load(f)
 
     def _type(self, data):
         if not self.alive:
@@ -474,3 +483,34 @@ def test_tick_sound_is_a_valid_wav(tmp_path):
     path = clap_detector.make_tick(str(tmp_path / "t.wav"))
     with wave.open(path) as f:
         assert f.getnframes() > 0 and f.getsampwidth() == 2
+
+
+# ─── State for the tray, and Pause ───────────────────────────────────────────
+
+def test_state_file_follows_the_loop(w):
+    d = w.driver()
+    w.clap(d)
+    assert w.shown()["state"] == "starting"
+    w.alive = True
+    w.event("ready")
+    w.run(d, 0.3)
+    assert w.shown()["state"] == "listen"
+    assert w.shown()["pid"] == os.getpid() and not w.shown()["paused"]
+
+
+def test_pause_stops_the_conversation_and_ignores_claps(w):
+    d = w.driver()
+    open_claude(w, d)
+    start_recording(w, d)
+    open(w.paused_file, "w").close()
+    w.run(d, 0.3)
+    assert d.state == "off"
+    assert w.shown() | {"since": 0, "pid": 0} == \
+        {"state": "off", "paused": True, "since": 0, "pid": 0}
+    w.clap(d)
+    assert d.state == "off"
+    os.remove(w.paused_file)
+    w.run(d, 0.3)
+    assert not w.shown()["paused"]
+    w.clap(d)
+    assert d.state == "listen"

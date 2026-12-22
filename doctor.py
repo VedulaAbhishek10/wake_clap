@@ -208,6 +208,22 @@ def check_terminal():
                  "install one of: gnome-terminal, ptyxis, konsole, xfce4-terminal, xterm")
 
 
+def check_tray():
+    try:
+        import pystray
+    except Exception as e:                     # noqa: BLE001 - report anything
+        return Check("Tray icon", NOTE, f"not available ({e})",
+                     f'"{PYTHON}" -m pip install pystray Pillow')
+    if IS_LINUX:
+        import tray
+        why = tray.linux_tray_missing(pystray.Icon.__module__)
+        if why:
+            return Check("Tray icon", NOTE, why.split(" (")[0],
+                         "GNOME: install gnome-shell-extension-appindicator and "
+                         "PyGObject; other desktops show it as is")
+    return Check("Tray icon", OK, "available")
+
+
 def _run(cmd, timeout=10):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -312,7 +328,7 @@ def show(check, mark):
 
 def run_checks(quiet=False, device=None):
     steps = [check_packages, check_claude, check_voice, check_song, check_terminal,
-             check_service, check_log]
+             check_tray, check_service, check_log]
     if not quiet:
         steps[1:1] = [lambda: check_mic(device), check_speaker]
     for step in steps:

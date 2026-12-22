@@ -4,6 +4,9 @@ numpy
 yt-dlp[default]
 # Text-to-speech (speak.py)
 piper-tts
+# Tray / menu bar icon (tray.py)
+pystray
+Pillow
 # Microphone and speaker on macOS / Windows (Linux uses PipeWire directly)
 sounddevice; sys_platform != "linux"
 # Windows terminal relay (ConPTY)

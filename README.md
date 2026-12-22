@@ -132,6 +132,19 @@ with no window): logs in `%TEMP%\wake-clap\wake-clap.log`; stop it in Task
 Manager (pythonw.exe) and delete the shortcut to disable. Claude runs in a
 console window through ConPTY (`pywinpty`).
 
+## Tray icon
+
+While the listener runs, a tray / menu bar icon shows what it's doing: grey
+(clap twice to start), blue (listening), red (recording: speak now), amber
+(thinking), green (speaking), and a pause sign when paused. Its menu pauses
+it (claps are ignored), opens the log, or quits Wake Clap. Turn it off with
+`--no-tray`.
+
+Linux needs a desktop with a tray: KDE, Cinnamon, XFCE and others have one.
+Stock GNOME doesn't: install the *AppIndicator and KStatusNotifierItem
+Support* extension (`gnome-shell-extension-appindicator`) and PyGObject in the
+venv. Without a tray everything else works as before.
+
 ## When something doesn't work
 
 ```bash
@@ -165,6 +178,7 @@ and restart:
 | `--silence` | 1.5 | it sends mid-sentence (raise it) / waits too long (lower it); 0 turns auto-send off |
 | `--speech-level` | auto | it never sends (raise it) / sends while you talk (lower it); auto = 3x background noise |
 | `--no-speak` | off | you don't want answers read aloud |
+| `--no-tray` | on | you don't want the tray icon |
 | `--progress` | speech | while Claude works it says what it's doing ("Running the tests"), at most every 25 s and not for quick answers; `tick` for a soft tick instead, `off` for silence |
 | `--action` | `wake_claude.py` | run something else |
 | `--no-music` / `--no-greeting` | on | you want a quiet start |
