@@ -201,3 +201,19 @@ Music on macOS, and the media keys on Windows.
 
 With patterns set, a double clap has to wait about a second to be sure no
 third clap is coming. Without them it fires at once, as before.
+
+## Voices
+
+Answers are read in Piper's `en_GB-alan-medium` voice. To use another:
+
+```bash
+wake-clap voices                            # what's installed, and some to try
+wake-clap download-voice en_US-ryan-high
+python -m wake_clap.speak --voice en_US-ryan-high -t "Hello, how does this sound?"
+```
+
+Then set `voice = "en_US-ryan-high"` in the config file (or a path to any
+Piper `.onnx` voice). The greeting uses it too with `greeting-voice = "piper"`.
+All voices: [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices).
+Their licenses differ, so check a voice's MODEL_CARD before using it for
+anything public (see [licenses](licenses.md)).

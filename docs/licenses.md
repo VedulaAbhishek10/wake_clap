@@ -12,7 +12,7 @@ apply to you, and some restrict commercial use.
   says the training data is "All rights reserved" (Mycroft AI). Fine for
   personal use; for anything else, pick another
   [Piper voice](https://huggingface.co/rhasspy/piper-voices) whose model
-  card allows it, and point `WAKE_CLAP_VOICE` at it.
+  card allows it, and set `voice` in the config file (`wake-clap voices`).
 - **openWakeWord's pre-trained models, including "Hey Jarvis", are
   [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
   (non-commercial), per openWakeWord's README. The wake word is optional and

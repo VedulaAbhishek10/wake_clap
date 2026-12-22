@@ -3,6 +3,10 @@
 
     speak.py FILE        speak the text in FILE (Claude's answer)
     speak.py -t "text"   speak the given text
+    speak.py --voice en_US-ryan-high -t "text"   try another voice
+
+The voice: WAKE_CLAP_VOICE, else `voice` in the config file (a name in the
+voices folder or a path to a Piper .onnx), else en_GB-alan-medium.
 
 If the answer ends with a "🔊 ..." line (voice_hooks.py asks Claude for one),
 only that line is read. Otherwise markdown is turned into something sensible
@@ -27,8 +31,30 @@ from wake_clap.common import DATA  # noqa: E402
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
-VOICE = os.environ.get("WAKE_CLAP_VOICE",
-                       os.path.join(DATA, "voices", "en_GB-alan-medium.onnx"))
+DEFAULT_VOICE = "en_GB-alan-medium"
+VOICES = os.path.join(DATA, "voices")
+
+
+def voice_path(name):
+    """A voice name (in the voices folder) or a path to a Piper .onnx file."""
+    if name.endswith(".onnx") or os.sep in name or "/" in name:
+        return os.path.abspath(os.path.expanduser(name))
+    return os.path.join(VOICES, name + ".onnx")
+
+
+def chosen_voice():
+    """WAKE_CLAP_VOICE, else `voice` in the config file, else the default."""
+    if os.environ.get("WAKE_CLAP_VOICE"):
+        return voice_path(os.environ["WAKE_CLAP_VOICE"])
+    try:
+        from wake_clap import config
+        name = config.load().get("voice")
+    except Exception:                          # noqa: BLE001 - never stop speech over config
+        name = None
+    return voice_path(name if isinstance(name, str) and name else DEFAULT_VOICE)
+
+
+VOICE = chosen_voice()
 MAX_CHARS = int(os.environ.get("WAKE_CLAP_SPEAK_MAX", "1200"))
 
 
@@ -87,7 +113,7 @@ def for_speech(md):
     return t
 
 
-def speak(text):
+def speak(text, voice_file=None):
     text = for_speech(spoken_part(text) or text)
     if not text:
         return
@@ -95,7 +121,7 @@ def speak(text):
         from piper_tts import PiperVoice     # piper-tts 1.9+
     except ImportError:
         from piper import PiperVoice         # older piper-tts
-    voice = PiperVoice.load(VOICE)
+    voice = PiperVoice.load(voice_file or VOICE)
     rate = voice.config.sample_rate
     if shutil.which("pw-play"):
         player = subprocess.Popen(
@@ -121,17 +147,21 @@ def speak(text):
 
 
 def main():
-    if len(sys.argv) == 2 and sys.argv[1] in ("-h", "--help"):
+    argv = sys.argv[1:]
+    if argv[:1] in (["-h"], ["--help"]):
         print(__doc__.strip())
         return
-    if len(sys.argv) >= 3 and sys.argv[1] == "-t":
-        text = " ".join(sys.argv[2:])
-    elif len(sys.argv) == 2:
-        with open(sys.argv[1], encoding="utf-8") as f:
+    voice = None
+    if argv[:1] == ["--voice"] and len(argv) >= 2:
+        voice, argv = voice_path(argv[1]), argv[2:]
+    if len(argv) >= 2 and argv[0] == "-t":
+        text = " ".join(argv[1:])
+    elif len(argv) == 1:
+        with open(argv[0], encoding="utf-8") as f:
             text = f.read()
     else:
         sys.exit(__doc__)
-    speak(text)
+    speak(text, voice)
 
 
 if __name__ == "__main__":

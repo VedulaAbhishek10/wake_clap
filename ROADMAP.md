@@ -173,7 +173,7 @@ The biggest technical step: stop depending on fake key presses.
 
 ---
 
-## Phase 5: Just for fun
+## Phase 5: Just for fun ✅ (all four built; see docs/features.md)
 
 - **Morning briefing** on the first clap of the day: meetings, weather, repos
   with uncommitted changes.

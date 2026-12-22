@@ -65,3 +65,19 @@ def test_config_creates_the_template_and_opens_it(tmp_path, monkeypatch):
     assert cli.main(["config"]) == 0
     assert opened == [["myeditor", "--wait", str(cfg)]]
     assert "# wake = \"clap\"" in cfg.read_text()
+
+
+def test_voices_and_download_voice(monkeypatch, tmp_path, capsys):
+    from wake_clap import speak
+    monkeypatch.setattr(speak, "VOICES", str(tmp_path))
+    monkeypatch.setattr(cli, "DATA", str(tmp_path.parent))
+    (tmp_path / "en_GB-alan-medium.onnx").write_bytes(b"x")
+    monkeypatch.setattr(speak, "VOICE", str(tmp_path / "en_GB-alan-medium.onnx"))
+    cli.main(["voices"])
+    out = capsys.readouterr().out
+    assert "en_GB-alan-medium  (in use)" in out and "en_US-ryan-high" in out
+    calls = []
+    monkeypatch.setattr(cli.subprocess, "call", lambda cmd: calls.append(cmd) or 0)
+    monkeypatch.setattr(cli.os.path, "exists", lambda p: False)
+    cli.main(["download-voice", "en_US-ryan-high"])
+    assert calls and calls[0][-3] == "en_US-ryan-high"

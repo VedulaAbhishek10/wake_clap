@@ -127,3 +127,22 @@ def test_no_spoken_line_falls_back_to_the_whole_answer():
 
 def test_speaker_emoji_mid_line_is_not_a_marker():
     assert speak.spoken_part("Turn the 🔊 volume up") is None
+
+
+# ─── Choosing the voice ──────────────────────────────────────────────────────
+
+def test_voice_path():
+    assert speak.voice_path("en_US-ryan-high") == \
+        speak.os.path.join(speak.VOICES, "en_US-ryan-high.onnx")
+    assert speak.voice_path("~/v/x.onnx") == speak.os.path.expanduser("~/v/x.onnx")
+
+
+def test_chosen_voice(monkeypatch, tmp_path):
+    cfg = tmp_path / "c.toml"
+    monkeypatch.setenv("WAKE_CLAP_CONFIG", str(cfg))
+    monkeypatch.delenv("WAKE_CLAP_VOICE", raising=False)
+    assert speak.chosen_voice().endswith("en_GB-alan-medium.onnx")      # the default
+    cfg.write_text('voice = "en_US-ryan-high"\n')
+    assert speak.chosen_voice().endswith("en_US-ryan-high.onnx")
+    monkeypatch.setenv("WAKE_CLAP_VOICE", "/opt/v.onnx")
+    assert speak.chosen_voice() == speak.os.path.abspath("/opt/v.onnx")

@@ -101,7 +101,7 @@ def build_parser():
 # Command-line-only options, not settings.
 NOT_SETTINGS = {"help", "list_devices", "calibrate"}
 # Settings used elsewhere (wake_claude.py), not options here.
-OTHER_SETTINGS = {"folder"}
+OTHER_SETTINGS = {"folder", "voice"}
 
 
 def parse_args(argv=None, cfg=None):
@@ -175,6 +175,8 @@ def config_template():
         lines.append(f"# {key} = {value}")
         lines.append("")
     lines += ["# Folder Claude opens in (default: your home):", '# folder = "~/code"', "",
+              "# Voice answers are read in: a name from `wake-clap voices`, or a .onnx path:",
+              '# voice = "en_GB-alan-medium"', "",
               "# Say \"open the <name> project\" to switch:", "[projects]",
               '# "wake clap" = "~/code/wake_clap"', ""]
     return "\n".join(lines)

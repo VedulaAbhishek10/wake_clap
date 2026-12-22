@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Added
+- Voice choice: `voice` in the config, `wake-clap voices`, `wake-clap
+  download-voice NAME`, `speak.py --voice NAME`.
 - Entrance song choice (`[entrance]`): random from songs or folders, or a
   different song per time of day.
 - Clap patterns (`[clap-patterns]`): 3 to 6 claps for music control, pausing

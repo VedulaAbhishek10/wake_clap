@@ -9,6 +9,7 @@
     wake-clap config               edit the settings file (--path, --show)
     wake-clap doctor [--quiet]     check everything, with a fix for each problem
     wake-clap calibrate            print mic levels to tune clap detection
+    wake-clap voices               list voices; download-voice NAME gets another
     wake-clap download-voice       get the Piper voice answers are read in
     wake-clap download-music       save the entrance song locally
 """
@@ -251,18 +252,46 @@ def config_cmd(args):
     return 0
 
 
-def download_voice():
+# A few voices to try (their licenses differ: read each voice's MODEL_CARD
+# at huggingface.co/rhasspy/piper-voices before using one for anything public).
+SUGGESTED = ["en_GB-alan-medium", "en_GB-northern_english_male-medium", "en_GB-cori-high",
+             "en_US-ryan-high", "en_US-lessac-medium", "en_US-amy-medium"]
+
+
+def voices():
+    from wake_clap import speak
+    folder = speak.VOICES
+    have = sorted(f[:-5] for f in os.listdir(folder) if f.endswith(".onnx")) \
+        if os.path.isdir(folder) else []
+    print(f"Voices in {folder}:")
+    for name in have:
+        mark = "  (in use)" if speak.voice_path(name) == speak.VOICE else ""
+        print(f"  {name}{mark}")
+    if speak.VOICE not in [speak.voice_path(n) for n in have]:
+        print(f"  in use: {speak.VOICE}" + ("" if os.path.exists(speak.VOICE) else " (missing!)"))
+    more = [n for n in SUGGESTED if n not in have]
+    if more:
+        print("\nOthers to try (wake-clap download-voice NAME, then set voice = \"NAME\"):")
+        for n in more:
+            print(f"  {n}")
+        print("All voices: https://huggingface.co/rhasspy/piper-voices "
+              "(licenses differ: check each MODEL_CARD)")
+    return 0
+
+
+def download_voice(name=None):
+    name = name or VOICE
     folder = os.path.join(DATA, "voices")
     os.makedirs(folder, exist_ok=True)
-    if os.path.exists(os.path.join(folder, VOICE + ".onnx")):
-        print(f"{VOICE} is already in {folder}")
+    if os.path.exists(os.path.join(folder, name + ".onnx")):
+        print(f"{name} is already in {folder}")
         return 0
     try:
         import piper_tts  # noqa: F401
         mod = "piper_tts"
     except ImportError:
         mod = "piper"
-    return subprocess.call([PYTHON, "-m", f"{mod}.download_voices", VOICE, "--data-dir", folder])
+    return subprocess.call([PYTHON, "-m", f"{mod}.download_voices", name, "--data-dir", folder])
 
 
 def main(argv=None):
@@ -287,8 +316,10 @@ def main(argv=None):
         from wake_clap import entrance
         entrance.download()
         return 0
-    simple = {"start": start, "stop": stop, "status": status,
-              "uninstall-service": uninstall_service, "download-voice": download_voice}
+    if cmd == "download-voice":
+        return download_voice(rest[0] if rest else None)
+    simple = {"start": start, "stop": stop, "status": status, "voices": voices,
+              "uninstall-service": uninstall_service}
     if cmd in simple:
         return simple[cmd]()
     if cmd == "config":
