@@ -132,6 +132,27 @@ with no window): logs in `%TEMP%\wake-clap\wake-clap.log`; stop it in Task
 Manager (pythonw.exe) and delete the shortcut to disable. Claude runs in a
 console window through ConPTY (`pywinpty`).
 
+## Local speech-to-text (`--stt local`)
+
+By default your words are turned into text by Claude Code's own voice mode
+(the listener presses Space for you), which needs a claude.ai login. With
+`--stt local`, the listener records you itself, tells when you've stopped
+with Silero VAD, transcribes with [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+on your machine, and types the text into Claude. Offline, works with any
+login (API key, Bedrock, ...), and other languages work too.
+
+```bash
+.venv/bin/pip install faster-whisper     # ~100 MB, once
+```
+
+Then add `--stt local` to the service's `ExecStart=` line. The model
+(`base.en`, ~150 MB) downloads on first use. Options: `--whisper-model
+small.en` (more accurate, slower), `--whisper-model small --language de`
+for other languages, `--whisper-device cuda` for an NVIDIA GPU (falls back to
+the CPU if CUDA isn't set up). Try a recording with `stt.py file.wav`.
+
+On a laptop CPU, `base.en` writes down a 5-second sentence in under a second.
+
 ## Interrupt by talking
 
 Clapping twice always cuts Claude short. With `--interrupt`, talking over it
@@ -217,6 +238,7 @@ and restart:
 | `--speech-level` | auto | it never sends (raise it) / sends while you talk (lower it); auto = 3x background noise |
 | `--no-speak` | off | you don't want answers read aloud |
 | `--no-tray` | on | you don't want the tray icon |
+| `--stt` | claude | `local`: transcribe on your machine with Whisper (see below) |
 | `--interrupt` | off | talking over Claude should stop it (headphones or echo cancellation: see below) |
 | `--progress` | speech | while Claude works it says what it's doing ("Running the tests"), at most every 25 s and not for quick answers; `tick` for a soft tick instead, `off` for silence |
 | `--action` | `wake_claude.py` | run something else |

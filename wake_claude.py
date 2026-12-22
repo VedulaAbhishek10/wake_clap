@@ -9,7 +9,8 @@ focus. Hooks (voice_hooks.py) tell the listener when Claude is ready, when a
 prompt was sent and when Claude's turn is over.
 
 Environment: WAKE_CLAP_DIR (folder Claude opens in, default your home),
-CLAUDE_BIN (path to claude).
+CLAUDE_BIN (path to claude), WAKE_CLAP_STT (local: leave Claude's voice mode
+off, the listener types what you said).
 """
 
 import glob
@@ -56,7 +57,6 @@ def write_settings():
         return [h]
 
     settings = {
-        "voice": {"enabled": True, "mode": "tap", "autoSubmit": True},
         "env": {"WAKE_CLAP_RUN": RUN},
         "hooks": {
             "SessionStart": hook("session-start"),
@@ -68,6 +68,10 @@ def write_settings():
             "PermissionRequest": hook("permission"),
         },
     }
+    if os.environ.get("WAKE_CLAP_STT") != "local":
+        # Claude's own dictation, driven by Space presses from the listener.
+        # With --stt local the listener transcribes and types the text itself.
+        settings["voice"] = {"enabled": True, "mode": "tap", "autoSubmit": True}
     path = os.path.join(RUN, "settings.json")
     with open(path, "w") as f:
         json.dump(settings, f)

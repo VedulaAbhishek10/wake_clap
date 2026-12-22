@@ -19,6 +19,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from collections import deque
 
@@ -62,6 +63,17 @@ def parse_args(argv=None):
     p.add_argument("--progress", choices=("speech", "tick", "off"), default="speech",
                    help="while Claude works: say what it's doing now and then "
                         "(default), a soft tick, or nothing")
+    p.add_argument("--stt", choices=("claude", "local"), default="claude",
+                   help="who turns speech into text: Claude Code's voice mode "
+                        "(default; needs a claude.ai login) or a local Whisper "
+                        "model (stt.py: offline, any login, other languages)")
+    p.add_argument("--whisper-model", default="base.en",
+                   help="local model for --stt local (base.en, small.en, or "
+                        "base/small for other languages)")
+    p.add_argument("--whisper-device", default="cpu",
+                   help="where --stt local runs Whisper: cpu (default), cuda, auto")
+    p.add_argument("--language", default=None,
+                   help="language for --stt local, e.g. en, de (default: detect)")
     p.add_argument("--interrupt", action="store_true",
                    help="talking while Claude speaks stops it (use headphones or an "
                         "echo-cancelled mic, or it hears itself)")
@@ -163,6 +175,7 @@ class VoiceDriver:
     MIN_SPEECH = 0.3     # seconds of talking needed before silence counts
     NO_SPEECH = 55.0     # Claude stops recording by itself after 60 s of silence
     START_TIMEOUT = 45.0 # give up if Claude doesn't start
+    MAX_RECORDING = 90.0 # --stt local: stop recording after this long anyway
     ENTER_AFTER = 2.5    # press Enter if Claude hasn't sent it by itself
     CUE_AFTER = 8.0      # progress: nothing for quick answers
     CUE_GAP = 25.0       # progress: at most one spoken cue this often
@@ -193,6 +206,28 @@ class VoiceDriver:
         self.paused = False
         self.speak_start = 0.0
         self.barge = 0.0         # seconds of your voice while Claude speaks
+        # --stt local: we record and transcribe ourselves.
+        self.local = getattr(args, "stt", "claude") == "local"
+        self.audio = []          # frames of the current recording
+        self.rate = None
+        self.transcriber = None
+        self.vad = None
+        self.heard = None        # (text,) when transcription finished, or an error
+        if self.local:
+            self._setup_local()
+
+    def _setup_local(self):
+        import stt
+        if not stt.available():
+            log("--stt local needs faster-whisper: pip install faster-whisper; "
+                "using Claude's voice mode")
+            self.local = False
+            return
+        self.transcriber = stt.Transcriber(self.a.whisper_model, self.a.language,
+                                           self.a.whisper_device).start_loading()
+        self.vad = stt.SpeechDetector()
+        if not self.vad.ok:
+            log("Silero VAD not available: using loudness to tell when you stop")
 
     @property
     def recording(self):
@@ -266,14 +301,21 @@ class VoiceDriver:
         if self.a.action:
             spawn(shlex.split(self.a.action, posix=not IS_WIN))
         else:
-            spawn([PYTHON, os.path.join(HERE, "wake_claude.py")])
+            spawn([PYTHON, os.path.join(HERE, "wake_claude.py")],
+                  env={**os.environ, "WAKE_CLAP_STT": "local" if self.local else "claude"})
         if self.a.music or self.a.greeting:
             self.entrance.start()
         self.deadline = now + self.START_TIMEOUT
         self._set("starting", "opening Claude")
 
-    def feed(self, rms, now):
+    def feed(self, rms, now, frame=None):
         voice = self._is_voice(rms)
+        if self.state == "recording" and self.local and frame is not None:
+            self.rate = self.rate or len(frame) * 1000 // FRAME_MS
+            self.audio.append(frame)
+            heard = self.vad.feed(frame, self.rate)
+            if heard is not None:
+                voice = heard
 
         if now >= self.next_poll:
             self.next_poll = now + self.POLL
@@ -303,12 +345,22 @@ class VoiceDriver:
             self._listen_soon(now, self.CHIME_GAP)
 
         elif self.state == "listen" and now >= self.listen_at:
+            if self.local:
+                if not type_keys(b""):
+                    self._set("off", "Claude isn't running")
+                    return
+                self.audio = []
+                self.vad.reset()
             # Clear anything half-typed first: dictation only starts on an empty prompt.
-            if not type_keys(b"\x15") or not type_keys(b" "):
+            elif not type_keys(b"\x15") or not type_keys(b" "):
                 self._set("off", "Claude isn't running")
                 return
             self.speech, self.rec_start, self.last_voice = 0.0, now, now
             self._set("recording")
+
+        elif self.state == "transcribing":
+            if self.heard is not None:
+                self._type_heard(now)
 
         elif self.state == "working":
             self._progress(now)
@@ -338,12 +390,52 @@ class VoiceDriver:
                 self.last_voice = now
             elif self.speech >= self.MIN_SPEECH:
                 if self.a.silence > 0 and now - self.last_voice >= self.a.silence:
-                    type_keys(b" ")              # stop recording
-                    self.enter_at, self.entered = now + self.ENTER_AFTER, False
-                    self._set("sending", "you stopped talking")
+                    self._end_recording(now)
             elif now - self.rec_start >= self.NO_SPEECH:
                 self._set("off", "no speech; clap twice to talk again")
                 notify("Voice paused", "Clap twice to talk again.")
+            if self.state == "recording" and self.local and \
+                    now - self.rec_start >= self.MAX_RECORDING:
+                self._end_recording(now)
+
+    def _end_recording(self, now):
+        if not self.local:
+            type_keys(b" ")                      # stop Claude's dictation; it sends
+            self.enter_at, self.entered = now + self.ENTER_AFTER, False
+            self._set("sending", "you stopped talking")
+            return
+        audio, rate = np.concatenate(self.audio) if self.audio else np.zeros(0, np.int16), \
+            self.rate or 16000
+        self.audio, self.heard = [], None
+
+        def work():
+            try:
+                self.heard = (self.transcriber.transcribe(audio, rate),)
+            except Exception as e:               # noqa: BLE001 - reported, then listen again
+                self.heard = e
+
+        threading.Thread(target=work, daemon=True).start()
+        self._set("transcribing", "you stopped talking")
+
+    def _type_heard(self, now):
+        heard, self.heard = self.heard, None
+        if isinstance(heard, Exception):
+            log(f"transcription failed: {heard}")
+            notify("Couldn't transcribe", str(heard)[:120])
+            self._listen_soon(now, self.CHIME_GAP)
+            return
+        text = heard[0]
+        if not text:
+            log("heard nothing to send")
+            self._listen_soon(now, self.CHIME_GAP)
+            return
+        log(f"heard: {text}")
+        if not type_keys(b"\x15" + text.encode("utf-8")):
+            self._set("off", "Claude isn't running")
+            return
+        # Enter separately, a moment later, so it isn't taken as part of a paste.
+        self.enter_at, self.entered = now + 0.3, False
+        self._set("sending", "typed what you said")
 
     def _barged_in(self, voice, now):
         """You've been talking for a moment while Claude speaks. Short sounds
@@ -575,7 +667,7 @@ def main():
                               f" ratio={rms / det.noise:5.1f}", flush=True)
                 fired = det.feed(frame, now)
                 if sender:
-                    sender.feed(rms, now)
+                    sender.feed(rms, now, frame)
                     if sender.recording:
                         fired = False    # don't re-trigger while you're dictating
                 if fired:

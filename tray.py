@@ -37,6 +37,7 @@ LOOK = {
     "starting": ("Opening Claude", (150, 110, 220)),
     "listen": ("Listening", (40, 120, 230)),
     "recording": ("Recording: speak now", (220, 50, 50)),
+    "transcribing": ("Writing down what you said", (230, 160, 20)),
     "sending": ("Thinking", (230, 160, 20)),
     "working": ("Thinking", (230, 160, 20)),
     "speaking": ("Speaking", (40, 170, 90)),

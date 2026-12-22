@@ -2,7 +2,9 @@
 presses, fake hook events and no microphone or speaker."""
 
 import os
+import time
 
+import numpy as np
 import pytest
 
 import clap_detector
@@ -57,7 +59,7 @@ class World:
         m.setattr(clap_detector, "FRESH_NEXT", self.fresh)
         m.setattr(clap_detector, "session_alive", lambda: self.alive)
         m.setattr(clap_detector, "type_keys", self._type)
-        m.setattr(clap_detector, "spawn", lambda cmd: self.spawned.append(cmd))
+        m.setattr(clap_detector, "spawn", lambda cmd, **kw: self.spawned.append(cmd))
         m.setattr(clap_detector, "kill", self._kill)
         m.setattr(clap_detector, "chime", self._chime)
         m.setattr(clap_detector, "notify", lambda t, b="": self.notes.append(t))
@@ -555,3 +557,105 @@ def test_start_of_the_answer_is_ignored(w):
     w.run(d, 0.25, LOUD)                  # Piper's first syllables / a click
     w.run(d, 0.3)
     assert d.state == "speaking"
+
+
+# ─── --stt local: we record, transcribe and type ─────────────────────────────
+
+class FakeTranscriber:
+    def __init__(self, text="fix the typo", error=None):
+        self.text, self.error, self.calls = text, error, []
+
+    def transcribe(self, samples, rate):
+        self.calls.append((len(samples), rate))
+        if self.error:
+            raise self.error
+        return self.text
+
+
+class FakeVAD:
+    """Speech when the frame is loud: stands in for Silero."""
+    ok = True
+
+    def reset(self):
+        pass
+
+    def feed(self, frame, rate):
+        return int(abs(frame).max()) > 1000
+
+
+def local_driver(w, monkeypatch, text="fix the typo", error=None):
+    tr = FakeTranscriber(text, error)
+
+    def setup(self):
+        self.transcriber, self.vad = tr, FakeVAD()
+    monkeypatch.setattr(VoiceDriver, "_setup_local", setup)
+    d = w.driver("--stt", "local")
+    return d, tr
+
+
+def run_audio(w, d, seconds, loud):
+    frame = np.full(160, 8000 if loud else 10, dtype=np.int16)
+    for _ in range(round(seconds / FRAME)):
+        World.now += FRAME
+        d.feed(LOUD if loud else QUIET, World.now, frame)
+
+
+def wait_for(d, w, state, limit=2.0):
+    end = World.now + limit
+    while d.state != state and World.now < end:
+        time.sleep(0.001)                 # let the transcription thread finish
+        run_audio(w, d, FRAME, False)
+    assert d.state == state
+
+
+def test_local_stt_types_what_you_said(w, monkeypatch):
+    d, tr = local_driver(w, monkeypatch)
+    open_claude(w, d)
+    start_recording(w, d)
+    assert [k for k in w.keys if k] == []  # no Space: Claude's dictation isn't used
+    run_audio(w, d, 1.0, True)
+    run_audio(w, d, 1.6, False)
+    wait_for(d, w, "sending")
+    assert tr.calls and tr.calls[0][1] == 16000
+    assert tr.calls[0][0] >= 16000 * 2   # the whole recording went to Whisper
+    assert [k for k in w.keys if k] == [b"\x15fix the typo"]
+    run_audio(w, d, 0.4, False)
+    assert w.keys[-1] == b"\r"
+    w.event("submitted")
+    run_audio(w, d, 0.3, False)
+    assert d.state == "working"
+
+
+def test_local_stt_hears_nothing(w, monkeypatch):
+    d, _ = local_driver(w, monkeypatch, text="")
+    open_claude(w, d)
+    start_recording(w, d)
+    run_audio(w, d, 1.0, True)
+    run_audio(w, d, 1.6, False)
+    wait_for(d, w, "listen")
+    assert [k for k in w.keys if k] == []
+
+
+def test_local_stt_error_listens_again(w, monkeypatch):
+    d, _ = local_driver(w, monkeypatch, error=RuntimeError("model missing"))
+    open_claude(w, d)
+    start_recording(w, d)
+    run_audio(w, d, 1.0, True)
+    run_audio(w, d, 1.6, False)
+    wait_for(d, w, "listen")
+    assert "Couldn't transcribe" in w.notes
+
+
+def test_local_stt_stops_very_long_recordings(w, monkeypatch):
+    d, tr = local_driver(w, monkeypatch)
+    open_claude(w, d)
+    start_recording(w, d)
+    run_audio(w, d, VoiceDriver.MAX_RECORDING + 0.5, True)
+    wait_for(d, w, "sending")
+
+
+def test_local_stt_without_faster_whisper_falls_back(w, monkeypatch):
+    import stt
+    monkeypatch.setattr(stt, "available", lambda: False)
+    d = w.driver("--stt", "local")
+    assert not d.local

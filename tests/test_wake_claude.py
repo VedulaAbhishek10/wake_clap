@@ -15,7 +15,8 @@ def run(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_settings_turn_on_voice_and_every_hook(run):
+def test_settings_turn_on_voice_and_every_hook(run, monkeypatch):
+    monkeypatch.delenv("WAKE_CLAP_STT", raising=False)
     with open(wake_claude.write_settings()) as f:
         s = json.load(f)
     assert s["voice"] == {"enabled": True, "mode": "tap", "autoSubmit": True}
@@ -30,6 +31,13 @@ def test_settings_turn_on_voice_and_every_hook(run):
     ask, tool = s["hooks"]["PreToolUse"]
     assert ask["matcher"] == "AskUserQuestion"
     assert "matcher" not in tool and tool["hooks"][0]["command"].endswith(" tool")
+
+
+def test_local_stt_leaves_claude_voice_mode_off(run, monkeypatch):
+    monkeypatch.setenv("WAKE_CLAP_STT", "local")
+    with open(wake_claude.write_settings()) as f:
+        s = json.load(f)
+    assert "voice" not in s and "Stop" in s["hooks"]
 
 
 def test_hook_command_is_quoted_with_forward_slashes(run):
