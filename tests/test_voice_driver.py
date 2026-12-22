@@ -59,7 +59,10 @@ class World:
         m.setattr(clap_detector, "FRESH_NEXT", self.fresh)
         m.setattr(clap_detector, "session_alive", lambda: self.alive)
         m.setattr(clap_detector, "type_keys", self._type)
-        m.setattr(clap_detector, "spawn", lambda cmd, **kw: self.spawned.append(cmd))
+        self.spawn_env = []
+        m.setattr(clap_detector, "spawn", self._spawn)
+        self.switch_file = str(tmp_path / "switch-to")
+        m.setattr(clap_detector, "SWITCH_TO", self.switch_file)
         m.setattr(clap_detector, "kill", self._kill)
         m.setattr(clap_detector, "chime", self._chime)
         m.setattr(clap_detector, "notify", lambda t, b="": self.notes.append(t))
@@ -84,6 +87,10 @@ class World:
             return False
         self.keys.append(data)
         return True
+
+    def _spawn(self, cmd, **kw):
+        self.spawned.append(cmd)
+        self.spawn_env.append(kw.get("env") or {})
 
     def _kill(self, proc):
         if proc:
@@ -659,3 +666,39 @@ def test_local_stt_without_faster_whisper_falls_back(w, monkeypatch):
     monkeypatch.setattr(stt, "available", lambda: False)
     d = w.driver("--stt", "local")
     assert not d.local
+
+
+# ─── Switching projects ──────────────────────────────────────────────────────
+
+def test_switch_project_closes_claude_and_opens_the_new_folder(w):
+    d = w.driver()
+    open_claude(w, d)
+    start_recording(w, d)
+    with open(w.switch_file, "w", encoding="utf-8") as f:
+        f.write("work\n/p/work")
+    w.event("switch")
+    w.run(d, 0.3)
+    assert d.state == "switching"
+    assert w.keys[-1] == b"\x15/exit\r"
+    assert any("Opening work." in a for a, _ in w.spoken)
+    w.event("ended")                      # the old Claude's SessionEnd: not a stop
+    w.run(d, 0.5)
+    assert d.state == "switching"
+    w.alive = False                       # it closed
+    w.run(d, 0.3)
+    assert d.state == "starting"
+    assert w.spawn_env[-1]["WAKE_CLAP_DIR"] == "/p/work"
+    w.alive = True
+    w.event("ready")
+    w.run(d, 0.3)
+    assert d.state == "listen"
+
+
+def test_switch_gives_up_waiting_for_a_stuck_claude(w):
+    d = w.driver()
+    open_claude(w, d)
+    with open(w.switch_file, "w", encoding="utf-8") as f:
+        f.write("work\n/p/work")
+    w.event("switch")
+    w.run(d, VoiceDriver.SWITCH_TIMEOUT + 0.5)
+    assert d.state == "starting"          # opened the new one anyway

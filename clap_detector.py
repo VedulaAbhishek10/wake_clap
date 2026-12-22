@@ -96,6 +96,7 @@ def parse_args(argv=None):
 SPEAK = os.path.join(HERE, "speak.py")
 PROGRESS = os.path.join(RUN, "progress.txt")   # written by voice_hooks.py
 TICK = os.path.join(RUN, "tick.wav")
+SWITCH_TO = os.path.join(RUN, "switch-to")     # voice_hooks.py: "name\nfolder"
 STATE = os.path.join(RUN, "state.json")       # what the voice loop is doing (tray.py)
 PAUSED = os.path.join(RUN, "paused")          # tray "Pause": ignore claps until removed
 
@@ -182,6 +183,7 @@ class VoiceDriver:
     MIN_SPEECH = 0.3     # seconds of talking needed before silence counts
     NO_SPEECH = 55.0     # Claude stops recording by itself after 60 s of silence
     START_TIMEOUT = 45.0 # give up if Claude doesn't start
+    SWITCH_TIMEOUT = 15.0  # project switch: wait this long for Claude to close
     MAX_RECORDING = 90.0 # --stt local: stop recording after this long anyway
     ENTER_AFTER = 2.5    # press Enter if Claude hasn't sent it by itself
     CUE_AFTER = 8.0      # progress: nothing for quick answers
@@ -220,6 +222,7 @@ class VoiceDriver:
         self.transcriber = None
         self.vad = None
         self.heard = None        # (text,) when transcription finished, or an error
+        self.switch_to = None    # (name, folder) while switching projects
         if self.local:
             self._setup_local()
 
@@ -305,15 +308,20 @@ class VoiceDriver:
             self._listen_soon(now, self.CHIME_GAP)
             return
         take_events()
-        if self.a.action:
-            spawn(shlex.split(self.a.action, posix=not IS_WIN))
-        else:
-            spawn([PYTHON, os.path.join(HERE, "wake_claude.py")],
-                  env={**os.environ, "WAKE_CLAP_STT": "local" if self.local else "claude"})
+        self._launch()
         if self.a.music or self.a.greeting:
             self.entrance.start()
         self.deadline = now + self.START_TIMEOUT
         self._set("starting", "opening Claude")
+
+    def _launch(self, folder=None):
+        if self.a.action:
+            spawn(shlex.split(self.a.action, posix=not IS_WIN))
+            return
+        env = {**os.environ, "WAKE_CLAP_STT": "local" if self.local else "claude"}
+        if folder:
+            env["WAKE_CLAP_DIR"] = folder
+        spawn([PYTHON, os.path.join(HERE, "wake_claude.py")], env=env)
 
     def feed(self, rms, now, frame=None):
         voice = self._is_voice(rms)
@@ -329,6 +337,9 @@ class VoiceDriver:
             self._check_pause()
             for ev in take_events():
                 self._on_event(ev, now)
+            if self.state == "switching":
+                self._switching(now)
+                return
             # Claude closed (window shut, /exit, Ctrl+C): stop talking and listening.
             if self.state not in ("off", "starting") and not session_alive():
                 self._stop_all("Claude was closed")
@@ -478,6 +489,30 @@ class VoiceDriver:
         self.voice_proc = start_speaking("-t", words)
         self.last_cue, self.cue = (words, now), None
 
+    def _start_switch(self, now):
+        try:
+            with open(SWITCH_TO, encoding="utf-8") as f:
+                name, folder = f.read().split("\n", 1)
+        except (OSError, ValueError):
+            return
+        self._hush()
+        self.entrance.stop()
+        if self.a.speak:
+            self.voice_proc = start_speaking("-t", f"Opening {name}.")
+        type_keys(b"\x15/exit\r")       # close this Claude; its window closes too
+        self.switch_to, self.deadline = (name, folder.strip()), now + self.SWITCH_TIMEOUT
+        self._set("switching", f"to {name}")
+
+    def _switching(self, now):
+        """Wait for the old Claude to close, then open one in the new folder."""
+        if session_alive() and now < self.deadline:
+            return
+        name, folder = self.switch_to
+        self.switch_to = None
+        self._launch(folder)
+        self.deadline = now + self.START_TIMEOUT
+        self._set("starting", f"opening Claude in {folder}")
+
     def _on_event(self, ev, now):
         if ev == "ready" and self.state == "starting":
             self._listen_soon(now, self.SETTLE, with_chime=False)
@@ -498,6 +533,8 @@ class VoiceDriver:
                 self._set("speaking")
             else:
                 self._listen_soon(now, self.CHIME_GAP)
+        elif ev == "switch" and self.state not in ("off", "switching"):
+            self._start_switch(now)
         elif ev == "bye":
             self._hush()
             self.entrance.stop()
@@ -505,7 +542,7 @@ class VoiceDriver:
                 start_speaking("-t", "Goodbye. Clap twice when you need me.")
             self._set("off", "chat ended")
             notify("Voice chat ended", "Mic is off for Claude. Clap twice to talk again.")
-        elif ev == "ended" and self.state != "off":
+        elif ev == "ended" and self.state not in ("off", "switching"):
             self._stop_all("Claude was closed")
         elif ev == "sleep":
             self._hush()

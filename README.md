@@ -132,6 +132,24 @@ with no window): logs in `%TEMP%\wake-clap\wake-clap.log`; stop it in Task
 Manager (pythonw.exe) and delete the shortcut to disable. Claude runs in a
 console window through ConPTY (`pywinpty`).
 
+## Switching projects by voice
+
+Claude opens in your home folder (or `WAKE_CLAP_DIR`). To jump between
+projects by voice, name them in `~/.config/wake-clap/config.toml`
+(macOS: `~/Library/Application Support/wake-clap/config.toml`, Windows:
+`%APPDATA%\wake-clap\config.toml`):
+
+```toml
+[projects]
+"wake clap" = "~/code/wake_clap"
+work = "~/work/main-repo"
+```
+
+Then say "open the wake clap project", "switch to work" or "let's work on
+wake clap". It says "Opening wake clap", closes the current Claude and opens
+one in that folder, carrying on that project's last conversation. Only names
+in the file count, so "open the readme" still goes to Claude as usual.
+
 ## Local speech-to-text (`--stt local`)
 
 By default your words are turned into text by Claude Code's own voice mode

@@ -3,7 +3,8 @@
 
     voice_hooks.py session-start   SessionStart      Claude is ready
     voice_hooks.py prompt          UserPromptSubmit  a prompt was sent (and asks
-                                                     Claude to end with a 🔊 line)
+                                                     Claude to end with a 🔊 line);
+                                                     "open the X project" switches
     voice_hooks.py stop            Stop              Claude finished its turn (saves
                                                      its answer to read aloud)
     voice_hooks.py interrupt       Interrupt         you pressed Esc
@@ -32,6 +33,7 @@ import sys
 from common import EVENTS, FRESH_NEXT, LAST_ANSWER, RUN
 
 PROGRESS = os.path.join(RUN, "progress.txt")
+SWITCH_TO = os.path.join(RUN, "switch-to")     # "name\nfolder" for the listener
 PENDING = os.path.join(RUN, "permission-pending")
 APPROVED = os.path.join(RUN, "permission-approved")
 
@@ -92,6 +94,17 @@ def progress_cue(tool, tool_input=None):
                 return cue
         return "Running a command"
     return TOOL_CUES.get(tool, "Working on it")
+
+
+def project_switch(said):
+    """(name, folder) when the prompt asks to open a project from the config."""
+    if len(said.split()) > 10:
+        return None
+    import config
+    target = config.match_project(said, config.projects())
+    if target and not os.path.isdir(target[1]):
+        return None                    # a stale entry: let Claude answer instead
+    return target
 
 
 def is_goodbye(said):
@@ -157,6 +170,15 @@ def main():
             event("bye")
             out({"decision": "block",
                  "reason": "Voice chat ended. Clap twice to talk again."})
+            return
+        target = project_switch(said)
+        if target:
+            name, folder = target
+            with open(SWITCH_TO, "w", encoding="utf-8") as f:
+                f.write(f"{name}\n{folder}")
+            event("switch")
+            out({"decision": "block",
+                 "reason": f"Switching to the {name} project ({folder})."})
             return
         pending = read(PENDING)
         remove(PENDING)

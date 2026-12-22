@@ -59,7 +59,8 @@ class Hooks:
         self.events = os.path.join(self.run_dir, "events")
 
     def __call__(self, kind, data=None):
-        env = {**os.environ, "WAKE_CLAP_RUN": self.run_dir}
+        env = {**os.environ, "WAKE_CLAP_RUN": self.run_dir,
+               "WAKE_CLAP_CONFIG": os.path.join(self.run_dir, "config.toml")}
         p = subprocess.run([sys.executable, HOOKS, kind], input=json.dumps(data or {}),
                            capture_output=True, text=True, env=env, timeout=20)
         assert p.returncode == 0, p.stderr
@@ -195,3 +196,24 @@ def test_tool_hook_reports_progress(hooks):
 def test_tool_hook_stays_quiet_for_bookkeeping(hooks):
     hooks("tool", {"tool_name": "TodoWrite"})
     assert hooks.take_events() == []
+
+
+def test_open_a_configured_project(hooks, tmp_path):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    with open(os.path.join(hooks.run_dir, "config.toml"), "w") as f:
+        f.write(f'[projects]\n"wake clap" = {str(proj)!r}\n')
+    reply = hooks("prompt", {"prompt": "Open the Wake Clap project."})
+    assert reply["decision"] == "block"
+    assert hooks.take_events() == ["switch"]
+    with open(os.path.join(hooks.run_dir, "switch-to"), encoding="utf-8") as f:
+        assert f.read() == f"wake clap\n{proj}"
+
+
+def test_unknown_or_missing_project_goes_to_claude(hooks, tmp_path):
+    with open(os.path.join(hooks.run_dir, "config.toml"), "w") as f:
+        f.write(f'[projects]\ngone = {str(tmp_path / "deleted")!r}\n')
+    for said in ("open the gone project", "open the readme"):
+        out = hooks("prompt", {"prompt": said})
+        assert "decision" not in out
+        assert hooks.take_events() == ["submitted"]

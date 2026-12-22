@@ -35,6 +35,7 @@ PAUSED = os.path.join(RUN, "paused")
 LOOK = {
     "off": ("Clap twice to start", (120, 120, 120)),
     "starting": ("Opening Claude", (150, 110, 220)),
+    "switching": ("Switching project", (150, 110, 220)),
     "listen": ("Listening", (40, 120, 230)),
     "recording": ("Recording: speak now", (220, 50, 50)),
     "transcribing": ("Writing down what you said", (230, 160, 20)),
