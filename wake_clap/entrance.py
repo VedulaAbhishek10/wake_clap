@@ -17,11 +17,13 @@ Try it on its own:
     entrance.py --no-music          # just the greeting
 """
 
-import sys
 import argparse
+import datetime
 import os
+import random
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -230,11 +232,11 @@ class Entrance:
     Call stop() before listening; done() tells you when it's safe to."""
 
     def __init__(self, source="auto", music_file=None, seconds=12.0,
-                 music=True, greeting=True, voice="system"):
+                 music=True, greeting=True, voice="system", chooser=None):
         self.source = source
-        if not music_file and os.path.exists(LOCAL_SONG):
-            music_file = LOCAL_SONG    # already starts at the riff
-        self.music_file = music_file
+        self.chooser = chooser         # picks a song each time ([entrance] in the config)
+        self.fixed_file = music_file
+        self.music_file = self._song()
         self.seconds = seconds
         self.music = music
         self.greeting = greeting
@@ -246,7 +248,16 @@ class Entrance:
         self.lock = threading.Lock()
         self.stopped = True
 
+    def _song(self):
+        song = self.fixed_file or (self.chooser() if self.chooser else None)
+        if not song and os.path.exists(LOCAL_SONG):
+            song = LOCAL_SONG          # already starts at the riff
+        return song
+
     def start(self):
+        self.music_file = self._song()
+        if self.music_file and self.music_file != LOCAL_SONG:
+            log(f"entrance song: {os.path.basename(self.music_file)}")
         self.started = time.monotonic()
         self.stopped = False
         self.playing = None
@@ -354,8 +365,51 @@ def add_args(p):
 
 
 def from_args(a):
+    def chooser():
+        from wake_clap import config
+        return choose_song(config.load().get("entrance"))
     return Entrance(source=a.music_source, music_file=a.music_file, seconds=a.music_seconds,
-                    music=a.music, greeting=a.greeting, voice=a.greeting_voice)
+                    music=a.music, greeting=a.greeting, voice=a.greeting_voice, chooser=chooser)
+
+
+AUDIO = (".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav", ".aac")
+SLOTS = (("night", 0, 5), ("morning", 5, 12), ("afternoon", 12, 17),
+         ("evening", 17, 22), ("night", 22, 24))
+
+
+def time_slot(hour):
+    return next(name for name, lo, hi in SLOTS if lo <= hour < hi)
+
+
+def _files(entry):
+    """A file, a folder of songs, or a list of either -> existing audio files."""
+    entries = entry if isinstance(entry, list) else [entry]
+    out = []
+    for e in entries:
+        if not isinstance(e, str):
+            continue
+        p = os.path.abspath(os.path.expanduser(e))
+        if os.path.isdir(p):
+            out += sorted(os.path.join(p, f) for f in os.listdir(p) if f.lower().endswith(AUDIO))
+        elif os.path.isfile(p):
+            out.append(p)
+        else:
+            log(f"entrance: no such song: {e}")
+    return out
+
+
+def choose_song(cfg, now=None, rng=random):
+    """The song for this entrance from [entrance]: the time of day's choice if
+    set (morning 5-12, afternoon 12-17, evening 17-22, night 22-5), else one
+    of `songs`. None: the default (Back In Black)."""
+    if not isinstance(cfg, dict):
+        return None
+    now = now or datetime.datetime.now()
+    for key in (time_slot(now.hour), "songs"):
+        files = _files(cfg[key]) if key in cfg else []
+        if files:
+            return rng.choice(files)
+    return None
 
 
 def download():

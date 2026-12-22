@@ -36,6 +36,20 @@ python -m wake_clap.entrance                       # the whole thing
 python -m wake_clap.entrance --music-source spotify
 ```
 
+### Your own songs
+
+Pick something else, or a different song each time, in the config file:
+
+```toml
+[entrance]
+songs = ["~/Music/entrance/", "~/Music/thunderstruck.mp3"]   # files or folders: random pick
+morning = "~/Music/calm.mp3"        # 5-12; also afternoon (12-17), evening (17-22), night (22-5)
+```
+
+The time of day's choice wins when it's set; otherwise one of `songs` is
+picked at random on every entrance. With nothing set it's Back In Black.
+Your own files play from the start for `music-seconds` (12 s by default).
+
 ## Switching projects by voice
 
 Claude opens in your home folder (or `WAKE_CLAP_DIR`). To jump between

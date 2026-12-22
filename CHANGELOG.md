@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Added
+- Entrance song choice (`[entrance]`): random from songs or folders, or a
+  different song per time of day.
 - Clap patterns (`[clap-patterns]`): 3 to 6 claps for music control, pausing
   Wake Clap, or a command.
 - Morning briefing on the first clap of the day (`[briefing]`: calendar,
